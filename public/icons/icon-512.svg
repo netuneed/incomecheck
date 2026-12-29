@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <radialGradient id="dotVelvetGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="48%" stop-color="#FFFFFF" stop-opacity="0.07"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="128" fill="#000000"/>
+  <g>
+    <circle cx="256" cy="123.18" r="80.29" fill="url(#dotVelvetGlow)"/>
+    <circle cx="256" cy="189.59" r="80.29" fill="url(#dotVelvetGlow)"/>
+    <circle cx="123.18" cy="256" r="80.29" fill="url(#dotVelvetGlow)"/>
+    <circle cx="189.59" cy="256" r="80.29" fill="url(#dotVelvetGlow)"/>
+    <circle cx="256" cy="256" r="80.29" fill="url(#dotVelvetGlow)"/>
+    <circle cx="322.41" cy="256" r="80.29" fill="url(#dotVelvetGlow)"/>
+    <circle cx="388.82" cy="256" r="80.29" fill="url(#dotVelvetGlow)"/>
+    <circle cx="256" cy="322.41" r="80.29" fill="url(#dotVelvetGlow)"/>
+    <circle cx="256" cy="388.82" r="80.29" fill="url(#dotVelvetGlow)"/>
+  </g>
+  <g>
+    <circle cx="256" cy="123.18" r="25.9" fill="#FFFFFF"/>
+    <circle cx="256" cy="189.59" r="25.9" fill="#FFFFFF"/>
+    <circle cx="123.18" cy="256" r="25.9" fill="#FFFFFF"/>
+    <circle cx="189.59" cy="256" r="25.9" fill="#FFFFFF"/>
+    <circle cx="256" cy="256" r="25.9" fill="#FFFFFF"/>
+    <circle cx="322.41" cy="256" r="25.9" fill="#FFFFFF"/>
+    <circle cx="388.82" cy="256" r="25.9" fill="#FFFFFF"/>
+    <circle cx="256" cy="322.41" r="25.9" fill="#FFFFFF"/>
+    <circle cx="256" cy="388.82" r="25.9" fill="#FFFFFF"/>
+  </g>
+</svg>

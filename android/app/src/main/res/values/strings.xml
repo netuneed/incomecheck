@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">IncomeCheck</string>
+    <string name="title_activity_main">IncomeCheck</string>
+    <string name="package_name">ru.incomecheck.app</string>
+    <string name="custom_url_scheme">ru.incomecheck.app</string>
+</resources>

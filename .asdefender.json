@@ -1,0 +1,15 @@
+{
+  "profile": "app",
+  "waivers": [
+    {
+      "rule": "motion-deficit",
+      "file": "components/QuickAddSheet.tsx",
+      "reason": "Semantic CSS transitions (cubic-bezier, hover, focus-visible, active, reduced-motion) are centralized in src/styles/app.css for all sheet classes."
+    },
+    {
+      "rule": "motion-deficit",
+      "file": "components/PartialPaySheet.tsx",
+      "reason": "Semantic CSS transitions (cubic-bezier, hover, focus-visible, active, reduced-motion) are centralized in src/styles/app.css for all sheet classes."
+    }
+  ]
+}

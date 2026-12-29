@@ -1,0 +1,1704 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Download, RefreshCw, WifiOff, X } from 'lucide-react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { DICTIONARIES } from './i18n/dictionary';
+import {
+  ApiError,
+  createClient,
+  createEntry,
+  createExpense,
+  deleteClient,
+  deleteEntry,
+  deleteExpense,
+  fetchAuthStatus,
+  fetchDashboard,
+  fetchNotificationPreferences,
+  isNetworkFailure,
+  logoutAccount,
+  markEntryReceived,
+  reopenEntry,
+  syncOfflineBatch,
+  toggleExpensePaid,
+  undoAction,
+  updateClient,
+  updateEntry,
+  updateExpense,
+  updateNotificationPreferences
+} from './lib/api';
+import { checkForAppUpdate, IS_PLAY_FLAVOR, type AppUpdateInfo } from './lib/appUpdates';
+import { formatRubles, getTodayYmd, shiftMonth } from './lib/format';
+import {
+  DEFAULT_NOTIFICATION_PREFS,
+  clearLocalReminders,
+  loadLocalNotificationPrefs,
+  normalizeNotificationPrefs,
+  saveLocalNotificationPrefs,
+  syncLocalReminders
+} from './lib/localReminders';
+import {
+  clearNativeSessionToken,
+  getHapticMode,
+  haptic,
+  pickNativePhoneContact,
+  registerNativeBackHandler,
+  setHapticMode,
+  subscribeNativeNetwork
+} from './lib/nativeBridge';
+import { trackAnonymousEvent } from './lib/telemetry';
+import {
+  applyOfflineOpToDashboard,
+  clearAllUserLocalData,
+  createEmptyDashboard,
+  enqueueOfflineOp,
+  generateClientUuid,
+  getCachedDashboard,
+  getLastUser,
+  getOutbox,
+  removeSyncedOps,
+  saveCachedDashboard,
+  saveLastUser
+} from './lib/offlineStore';
+import {
+  clearPinUnlockState,
+  hasPinForUser,
+  markPinUnlocked,
+  shouldRequirePinUnlock
+} from './lib/pinCrypto';
+import { useKeyboardOpen } from './lib/useKeyboardOpen';
+import type {
+  ActiveTab,
+  AuthUser,
+  ClientItem,
+  CreateClientInput,
+  CreateEntryInput,
+  CreateExpenseInput,
+  DashboardPayload,
+  EntitlementsFlags,
+  EntryItem,
+  ExpenseItem,
+  HapticMode,
+  NotificationPrefs,
+  OfflineOp,
+  RegistrationMode,
+  TelegramConfig,
+  TelegramLinkInfo,
+  ToastKind,
+  UpdateClientInput,
+  UpdateEntryInput,
+  UpdateExpenseInput,
+  UserPrefs
+} from './types/finance';
+import { AuthScreen } from './components/AuthScreen';
+import { PinLockScreen } from './components/PinLockScreen';
+import { HeaderBar } from './components/HeaderBar';
+import { HeroBalance, type HeroWavePulse } from './components/HeroBalance';
+import { ExpensesCard } from './components/ExpensesCard';
+import { WaitingListCard } from './components/WaitingListCard';
+import { HistoryView } from './components/HistoryView';
+import { BottomDock } from './components/BottomDock';
+import { SettingsSheet } from './components/SettingsSheet';
+import { ExpensesSheet } from './components/ExpensesSheet';
+import { CalendarSheet } from './components/CalendarSheet';
+import { TopMonthMenu } from './components/TopMonthMenu';
+import { QuickAddSheet } from './components/QuickAddSheet';
+import { PartialPaySheet } from './components/PartialPaySheet';
+import { ContactPickerDisclaimerSheet } from './components/ContactPickerDisclaimerSheet';
+import { TopToast, type TopToastData } from './components/TopToast';
+
+const PREFS_STORAGE_KEY = 'incomecheck_prefs_v1';
+
+function loadPrefs(): UserPrefs {
+  const storedHaptic = getHapticMode();
+  try {
+    const raw = window.localStorage.getItem(PREFS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<UserPrefs>;
+      const anim =
+        parsed.heroAnimation === 'aurora' ||
+        parsed.heroAnimation === 'silk' ||
+        parsed.heroAnimation === 'off'
+          ? parsed.heroAnimation
+          : 'waves';
+      const haptics: HapticMode =
+        parsed.haptics === 'off' || parsed.haptics === 'soft' || parsed.haptics === 'strong'
+          ? parsed.haptics
+          : storedHaptic;
+      setHapticMode(haptics);
+      return {
+        theme: parsed.theme === 'swiss' ? 'swiss' : 'aura',
+        lang: parsed.lang === 'ru' || parsed.lang === 'en' ? parsed.lang : 'hybrid',
+        heroAnimation: anim,
+        haptics
+      };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return { theme: 'aura', lang: 'hybrid', heroAnimation: 'waves', haptics: storedHaptic };
+}
+
+function readInviteFromUrl(): string {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('invite')?.trim().toUpperCase() ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function clearInviteFromUrl(): void {
+  try {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('invite')) {
+      url.searchParams.delete('invite');
+      window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function isDebtOrOtherSource(source: string): boolean {
+  return (
+    source === 'Личный долг' ||
+    source === 'Долг' ||
+    source === 'Debt' ||
+    source === 'Другое' ||
+    source === 'Other'
+  );
+}
+
+function entryToastLabel(entry: EntryItem): string {
+  return entry.sender && isDebtOrOtherSource(entry.source) ? entry.sender : entry.source;
+}
+
+function DotSep() {
+  return (
+    <svg className="dot-sep-svg" width="4" height="4" viewBox="0 0 4 4" aria-hidden="true">
+      <circle cx="2" cy="2" r="1.5" fill="currentColor" />
+    </svg>
+  );
+}
+
+interface ToastInput {
+  message: string;
+  kind?: ToastKind;
+  offline?: boolean;
+  undoActionId?: string;
+}
+
+export function App() {
+  const initialToday = getTodayYmd();
+  const currentMonth = initialToday.slice(0, 7);
+  const currentYear = Number(initialToday.slice(0, 4));
+
+  const [prefs, setPrefs] = useState<UserPrefs>(loadPrefs);
+  const [notifPrefs, setNotifPrefs] = useState<NotificationPrefs>(DEFAULT_NOTIFICATION_PREFS);
+  const [authReady, setAuthReady] = useState(false);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [entitlements, setEntitlements] = useState<EntitlementsFlags>({
+    betaProUnlocked: false,
+    selfHostedFullAccess: false
+  });
+  const [needsOwnerSetup, setNeedsOwnerSetup] = useState(false);
+  const [registrationMode, setRegistrationMode] = useState<RegistrationMode>('invite');
+  const [telegramConfig, setTelegramConfig] = useState<TelegramConfig>({
+    enabled: false,
+    botUsername: null
+  });
+  const [telegramLink, setTelegramLink] = useState<TelegramLinkInfo | null>(null);
+  const [passkeyCount, setPasskeyCount] = useState(0);
+  const [pinEnabled, setPinEnabled] = useState(false);
+  const [pinLocked, setPinLocked] = useState(false);
+  const [initialInviteCode] = useState<string>(readInviteFromUrl);
+  const [authOfflineHint, setAuthOfflineHint] = useState<string | null>(null);
+
+  const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
+  const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false);
+
+  const [contactDisclaimerOpen, setContactDisclaimerOpen] = useState(false);
+  const contactPickerCallbackRef = useRef<((contact: { name: string; phone: string }) => void) | null>(
+    null
+  );
+
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [outboxCount, setOutboxCount] = useState(0);
+  const [syncing, setSyncing] = useState(false);
+
+  const [selectedMonth, setSelectedMonth] = useState<string>(currentMonth);
+  const [activeTab, setActiveTab] = useState<ActiveTab>('home');
+  const [dashboard, setDashboard] = useState<DashboardPayload | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busyEntryId, setBusyEntryId] = useState<string | null>(null);
+  const [busyExpenseId, setBusyExpenseId] = useState<string | null>(null);
+  const [toast, setToast] = useState<TopToastData | null>(null);
+
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [expensesOpen, setExpensesOpen] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [topMonthMenuOpen, setTopMonthMenuOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const [partialEntry, setPartialEntry] = useState<EntryItem | null>(null);
+  const [heroPulse, setHeroPulse] = useState<HeroWavePulse>({ seq: 0, energy: 0, x: 0 });
+  const keyboardOpen = useKeyboardOpen();
+  const lastActivityMarkRef = useRef(0);
+
+  const triggerHeroPulse = useCallback((energy = 1.15, x = 0.5) => {
+    setHeroPulse((prev) => ({ seq: prev.seq + 1, energy, x }));
+  }, []);
+
+  const toastTimerRef = useRef<number | null>(null);
+  const syncInFlightRef = useRef(false);
+  const dict = DICTIONARIES[prefs.lang];
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', prefs.theme);
+    document.documentElement.lang = prefs.lang === 'en' ? 'en' : 'ru';
+    setHapticMode(prefs.haptics);
+    try {
+      window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
+    } catch {
+      // ignore storage errors
+    }
+  }, [prefs]);
+
+  const dismissToast = useCallback(() => {
+    setToast(null);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+  }, []);
+
+  const showToast = useCallback((next: ToastInput) => {
+    setToast({
+      id: Date.now(),
+      message: next.message,
+      kind: next.kind ?? 'success',
+      offline: next.offline,
+      undoActionId: next.undoActionId
+    });
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 5200);
+  }, []);
+
+  const handleSessionExpired = useCallback(() => {
+    clearNativeSessionToken();
+    setAuthUser(null);
+    setTelegramLink(null);
+    setPinLocked(false);
+    setDashboard(null);
+    setSettingsOpen(false);
+  }, []);
+
+  // Bootstrap auth status (instant offline-first cold start + background revalidation)
+  useEffect(() => {
+    const controller = new AbortController();
+
+    // Hydrate last known user & cached dashboard immediately on frame 1 so cold start
+    // never stalls on a blank black screen if network/VPN is slow or offline.
+    const cachedUser = getLastUser();
+    if (cachedUser) {
+      setAuthUser(cachedUser);
+      const hasPin = hasPinForUser(cachedUser.id);
+      setPinEnabled(hasPin);
+      setPinLocked(hasPin ? shouldRequirePinUnlock(cachedUser.id) : false);
+      setOutboxCount(getOutbox(cachedUser.id).length);
+      const cachedDash =
+        getCachedDashboard(cachedUser.id, currentMonth) ??
+        createEmptyDashboard(currentMonth, initialToday);
+      setDashboard(cachedDash);
+      setAuthReady(true);
+    }
+
+    async function bootstrap() {
+      try {
+        const status = await fetchAuthStatus(controller.signal);
+        setNeedsOwnerSetup(status.needsOwnerSetup);
+        setRegistrationMode(status.registrationMode);
+        if (status.entitlements) {
+          setEntitlements(status.entitlements);
+        }
+        setTelegramConfig(status.telegram ?? { enabled: false, botUsername: null });
+        setTelegramLink(status.telegramLink ?? null);
+        setAuthOfflineHint(null);
+        setIsOnline(true);
+
+        if (status.authenticated && status.user) {
+          setAuthUser(status.user);
+          saveLastUser(status.user);
+          setPasskeyCount(status.passkeyCount);
+          const hasPin = hasPinForUser(status.user.id);
+          setPinEnabled(hasPin);
+          setPinLocked(hasPin ? shouldRequirePinUnlock(status.user.id) : false);
+          setOutboxCount(getOutbox(status.user.id).length);
+          const cached = getCachedDashboard(status.user.id, currentMonth);
+          if (cached) setDashboard(cached);
+        } else {
+          if (cachedUser) {
+            clearNativeSessionToken();
+          }
+          setAuthUser(null);
+          setTelegramLink(null);
+          setPinEnabled(false);
+          setPinLocked(false);
+          setDashboard(null);
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (isNetworkFailure(err)) {
+          setIsOnline(false);
+          if (!cachedUser) {
+            setAuthOfflineHint(dict.loadError);
+          }
+        }
+      } finally {
+        setAuthReady(true);
+      }
+    }
+
+    void bootstrap();
+    return () => controller.abort();
+  }, [currentMonth, dict.loadError, initialToday]);
+
+  const loadDashboard = useCallback(
+    async (month: string, signal?: AbortSignal) => {
+      if (!authUser) return;
+      const userId = authUser.id;
+
+      // Show cached copy immediately while revalidating
+      const cached = getCachedDashboard(userId, month);
+      if (cached) {
+        setDashboard(cached);
+      }
+
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setIsOnline(false);
+        if (!cached) {
+          setDashboard(createEmptyDashboard(month, initialToday));
+        }
+        setError(null);
+        return;
+      }
+
+      try {
+        const data = await fetchDashboard(month, signal);
+        setIsOnline(true);
+        // If user has unsent local ops, apply them on top of server state until flush finishes
+        const pendingOps = getOutbox(userId);
+        let merged = data;
+        for (const op of pendingOps) {
+          merged = applyOfflineOpToDashboard(merged, op, month);
+        }
+        setDashboard(merged);
+        saveCachedDashboard(userId, merged);
+        setError(null);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (err instanceof ApiError && err.status === 401) {
+          handleSessionExpired();
+          return;
+        }
+        if (isNetworkFailure(err)) {
+          setIsOnline(false);
+          if (!cached) {
+            setDashboard(createEmptyDashboard(month, initialToday));
+          }
+          setError(null);
+          return;
+        }
+        setError(err instanceof Error ? err.message : 'Load error');
+      }
+    },
+    [authUser, handleSessionExpired, initialToday]
+  );
+
+  const flushOutbox = useCallback(
+    async (silent = false) => {
+      if (!authUser || syncInFlightRef.current) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+      const ops = getOutbox(authUser.id);
+      if (ops.length === 0) {
+        setOutboxCount(0);
+        return;
+      }
+
+      syncInFlightRef.current = true;
+      setSyncing(true);
+      try {
+        const res = await syncOfflineBatch(ops);
+        const doneIds = res.results.map((r) => r.clientOpId);
+        const remaining = removeSyncedOps(authUser.id, doneIds);
+        setOutboxCount(remaining.length);
+        setIsOnline(true);
+        await loadDashboard(selectedMonth);
+        if (!silent && res.syncedCount > 0) {
+          showToast({ message: dict.offlineSyncedToast(res.syncedCount), kind: 'success' });
+        }
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          handleSessionExpired();
+          return;
+        }
+        if (isNetworkFailure(err)) {
+          setIsOnline(false);
+        }
+      } finally {
+        syncInFlightRef.current = false;
+        setSyncing(false);
+      }
+    },
+    [authUser, dict, handleSessionExpired, loadDashboard, selectedMonth, showToast]
+  );
+
+  // Sync listeners: online / offline / visibilitychange
+  useEffect(() => {
+    const onOnline = () => {
+      setIsOnline(true);
+      if (authUser && !pinLocked) {
+        void flushOutbox(false);
+      }
+    };
+    const onOffline = () => {
+      setIsOnline(false);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        if (authUser && !pinLocked && pinEnabled) {
+          markPinUnlocked(authUser.id);
+        }
+        return;
+      }
+      if (document.visibilityState === 'visible' && authUser) {
+        if (pinEnabled && !pinLocked && shouldRequirePinUnlock(authUser.id)) {
+          setPinLocked(true);
+          return;
+        }
+        if (navigator.onLine && !pinLocked) {
+          void flushOutbox(false);
+        }
+      }
+    };
+
+    const onUserActivity = () => {
+      if (!authUser || pinLocked || !pinEnabled) return;
+      const now = Date.now();
+      if (now - lastActivityMarkRef.current >= 30_000) {
+        lastActivityMarkRef.current = now;
+        markPinUnlocked(authUser.id);
+      }
+    };
+
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('pointerdown', onUserActivity, { passive: true });
+    window.addEventListener('keydown', onUserActivity, { passive: true });
+    document.addEventListener('visibilitychange', onVisibility);
+    const unsubNativeNet = subscribeNativeNetwork((connected) => {
+      setIsOnline(connected);
+      if (connected && authUser && !pinLocked) {
+        void flushOutbox(false);
+      }
+    });
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('pointerdown', onUserActivity);
+      window.removeEventListener('keydown', onUserActivity);
+      document.removeEventListener('visibilitychange', onVisibility);
+      unsubNativeNet();
+    };
+  }, [authUser, flushOutbox, pinEnabled, pinLocked]);
+
+  // Android system Back button: close open menu/sheet -> return to Home -> minimize app
+  useEffect(() => {
+    return registerNativeBackHandler(() => {
+      if (contactDisclaimerOpen) {
+        setContactDisclaimerOpen(false);
+        haptic('tap');
+        return true;
+      }
+      if (topMonthMenuOpen) {
+        setTopMonthMenuOpen(false);
+        haptic('tap');
+        return true;
+      }
+      if (partialEntry) {
+        setPartialEntry(null);
+        haptic('tap');
+        return true;
+      }
+      if (addOpen) {
+        setAddOpen(false);
+        haptic('tap');
+        return true;
+      }
+      if (expensesOpen) {
+        setExpensesOpen(false);
+        haptic('tap');
+        return true;
+      }
+      if (calendarOpen) {
+        setCalendarOpen(false);
+        haptic('tap');
+        return true;
+      }
+      if (settingsOpen) {
+        setSettingsOpen(false);
+        haptic('tap');
+        return true;
+      }
+      if (activeTab !== 'home') {
+        setActiveTab('home');
+        haptic('tab');
+        return true;
+      }
+      return false;
+    });
+  }, [activeTab, addOpen, calendarOpen, contactDisclaimerOpen, expensesOpen, partialEntry, settingsOpen, topMonthMenuOpen]);
+
+  // Anonymous daily app_open counter (opt-out in Settings, zero PII) + Direct APK update check
+  useEffect(() => {
+    if (!authUser || pinLocked) return;
+    trackAnonymousEvent('app_open');
+    if (IS_PLAY_FLAVOR) return;
+    const controller = new AbortController();
+    void checkForAppUpdate(controller.signal).then((info) => {
+      if (info?.hasUpdate) {
+        setUpdateInfo(info);
+      }
+    });
+    return () => controller.abort();
+  }, [authUser, pinLocked]);
+
+  // Hydrate notification preferences (local immediate + background sync with graceful v0.6.0 404 fallback)
+  useEffect(() => {
+    if (!authUser) {
+      setNotifPrefs(DEFAULT_NOTIFICATION_PREFS);
+      return;
+    }
+    const localPrefs = loadLocalNotificationPrefs(authUser.id);
+    setNotifPrefs(localPrefs);
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    let cancelled = false;
+    void fetchNotificationPreferences()
+      .then((serverPrefs) => {
+        if (cancelled || !serverPrefs) return;
+        const normalized = normalizeNotificationPrefs(serverPrefs);
+        setNotifPrefs(normalized);
+        saveLocalNotificationPrefs(authUser.id, normalized);
+      })
+      .catch(() => {
+        // Keep local preferences on transient offline / older server errors
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser]);
+
+  // Keep local Android reminders in sync whenever entries, expenses, or notification prefs change
+  useEffect(() => {
+    if (!authUser || pinLocked || !dashboard) return;
+    void syncLocalReminders(dashboard, notifPrefs);
+  }, [authUser, dashboard, notifPrefs, pinLocked]);
+
+  useEffect(() => {
+    if (!authUser || pinLocked) return;
+    const controller = new AbortController();
+    void loadDashboard(selectedMonth, controller.signal);
+    if (navigator.onLine && getOutbox(authUser.id).length > 0) {
+      void flushOutbox(false);
+    }
+    return () => controller.abort();
+  }, [authUser, pinLocked, selectedMonth, loadDashboard, flushOutbox]);
+
+  const queueOfflineAction = useCallback(
+    (op: OfflineOp, toastMessage?: string) => {
+      if (!authUser) return;
+      const nextOutbox = enqueueOfflineOp(authUser.id, op);
+      setOutboxCount(nextOutbox.length);
+      setDashboard((prev) => {
+        const base = prev ?? createEmptyDashboard(selectedMonth, initialToday);
+        const updated = applyOfflineOpToDashboard(base, op, selectedMonth);
+        saveCachedDashboard(authUser.id, updated);
+        return updated;
+      });
+      haptic('warning');
+      showToast({
+        message: toastMessage ?? dict.offlineSavedLocallyToast,
+        kind: 'warn',
+        offline: true
+      });
+    },
+    [authUser, dict.offlineSavedLocallyToast, initialToday, selectedMonth, showToast]
+  );
+
+  const handleAuthenticated = useCallback(
+    (user: AuthUser, pkCount: number, tgLink?: TelegramLinkInfo | null) => {
+      clearInviteFromUrl();
+      setAuthUser(user);
+      saveLastUser(user);
+      setNeedsOwnerSetup(false);
+      setPasskeyCount(pkCount);
+      if (tgLink !== undefined) {
+        setTelegramLink(tgLink);
+      } else {
+        void fetchAuthStatus()
+          .then((st) => setTelegramLink(st.telegramLink ?? null))
+          .catch(() => {});
+      }
+      const hasPin = hasPinForUser(user.id);
+      setPinEnabled(hasPin);
+      if (hasPin) {
+        markPinUnlocked(user.id);
+      }
+      setPinLocked(false);
+      setOutboxCount(getOutbox(user.id).length);
+      setError(null);
+    },
+    []
+  );
+
+  const handleLogout = useCallback(async () => {
+    const userId = authUser?.id;
+    try {
+      if (navigator.onLine) {
+        await logoutAccount();
+      }
+    } catch {
+      // ignore network error on logout; still wipe local device data
+    }
+    if (userId) {
+      clearPinUnlockState(userId);
+      clearAllUserLocalData(userId);
+    }
+    clearNativeSessionToken();
+    void clearLocalReminders();
+    setAuthUser(null);
+    setTelegramLink(null);
+    setPinEnabled(false);
+    setPinLocked(false);
+    setDashboard(null);
+    setOutboxCount(0);
+    setSettingsOpen(false);
+    setExpensesOpen(false);
+    setAddOpen(false);
+    setPartialEntry(null);
+  }, [authUser]);
+
+  const handleUpdatePrefs = useCallback((patch: Partial<UserPrefs>) => {
+    if (patch.haptics) {
+      setHapticMode(patch.haptics);
+    }
+    setPrefs((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleUpdateNotifPrefs = useCallback(
+    async (patch: Partial<NotificationPrefs>) => {
+      if (!authUser) return;
+      const next = normalizeNotificationPrefs({ ...notifPrefs, ...patch });
+      setNotifPrefs(next);
+      saveLocalNotificationPrefs(authUser.id, next);
+
+      if (dashboard) {
+        const wantsLocal = next.channel === 'app' || next.channel === 'both';
+        void syncLocalReminders(dashboard, next, {
+          requestPermission: wantsLocal,
+          forceReschedule: true
+        });
+      }
+
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      try {
+        const res = await updateNotificationPreferences(patch);
+        if (res.preferences) {
+          const normalized = normalizeNotificationPrefs(res.preferences);
+          setNotifPrefs(normalized);
+          saveLocalNotificationPrefs(authUser.id, normalized);
+        }
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          handleSessionExpired();
+        }
+      }
+    },
+    [authUser, dashboard, handleSessionExpired, notifPrefs]
+  );
+
+  const handleMarkReceived = useCallback(
+    async (entry: EntryItem) => {
+      if (!authUser) return;
+      const label = entryToastLabel(entry);
+      const op: OfflineOp = {
+        clientOpId: generateClientUuid(),
+        createdAt: new Date().toISOString(),
+        kind: 'mark_received',
+        payload: { entryId: entry.id, receivedAt: getTodayYmd() }
+      };
+
+      if (!navigator.onLine) {
+        setIsOnline(false);
+        queueOfflineAction(op, dict.offlineSavedLocallyToast);
+        return;
+      }
+
+      setBusyEntryId(entry.id);
+      try {
+        const res = await markEntryReceived(entry.id);
+        await loadDashboard(selectedMonth);
+        haptic('confirm');
+        trackAnonymousEvent('entry_received');
+        showToast({
+          message: dict.receivedToast(label, formatRubles(entry.remainingAmount)),
+          undoActionId: res.actionId
+        });
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          handleSessionExpired();
+          return;
+        }
+        if (isNetworkFailure(err)) {
+          setIsOnline(false);
+          queueOfflineAction(op, dict.offlineSavedLocallyToast);
+        }
+      } finally {
+        setBusyEntryId(null);
+      }
+    },
+    [authUser, dict, handleSessionExpired, loadDashboard, queueOfflineAction, selectedMonth, showToast]
+  );
+
+  const defaultSendersBySource = useMemo(() => {
+    const map: Record<string, string> = {};
+    if (!dashboard) return map;
+    for (const item of [...dashboard.receivedEntries, ...dashboard.pendingEntries]) {
+      if (item.source && item.sender && !(item.source in map)) {
+        map[item.source] = item.sender;
+      }
+    }
+    return map;
+  }, [dashboard]);
+
+  const userSources = useMemo(() => {
+    if (!dashboard) return [];
+    const counts = new Map<string, number>();
+    for (const item of [...dashboard.pendingEntries, ...dashboard.receivedEntries]) {
+      const src = item.source?.trim();
+      if (!src) continue;
+      counts.set(src, (counts.get(src) ?? 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([name]) => name);
+  }, [dashboard]);
+
+  const monthsWithEntries = useMemo(() => {
+    if (!dashboard) return [];
+    if (Array.isArray(dashboard.monthsWithEntries)) {
+      return dashboard.monthsWithEntries;
+    }
+    // Graceful fallback for older backends that only expose availableMonths
+    const set = new Set<string>(dashboard.availableMonths);
+    const hasEntriesInSelected =
+      dashboard.receivedEntries.length > 0 ||
+      dashboard.pendingEntries.some((item) => item.createdAt.slice(0, 7) === selectedMonth);
+    if (!hasEntriesInSelected) {
+      set.delete(selectedMonth);
+    }
+    return Array.from(set);
+  }, [dashboard, selectedMonth]);
+
+  const closeAllSheets = useCallback(() => {
+    setTopMonthMenuOpen(false);
+    setAddOpen(false);
+    setExpensesOpen(false);
+    setPartialEntry(null);
+    setCalendarOpen(false);
+    setSettingsOpen(false);
+  }, []);
+
+  const handlePartialReceive = useCallback(
+    async (entry: EntryItem, paidAmount: number, receivedAt?: string) => {
+      if (!authUser) return;
+      const label = entryToastLabel(entry);
+      const effectiveDate = receivedAt || getTodayYmd();
+      const op: OfflineOp = {
+        clientOpId: generateClientUuid(),
+        createdAt: new Date().toISOString(),
+        kind: 'mark_received',
+        payload: { entryId: entry.id, paidAmount, receivedAt: effectiveDate }
+      };
+
+      if (!navigator.onLine) {
+        setIsOnline(false);
+        queueOfflineAction(op, dict.offlineSavedLocallyToast);
+        return;
+      }
+
+      setBusyEntryId(entry.id);
+      try {
+        const res = await markEntryReceived(entry.id, { paidAmount, receivedAt: effectiveDate });
+        await loadDashboard(selectedMonth);
+        const isPartialPayment = paidAmount < entry.remainingAmount - 0.01;
+        haptic(isPartialPayment ? 'double' : 'confirm');
+        showToast({
+          message: dict.receivedToast(label, formatRubles(paidAmount)),
+          undoActionId: res.actionId
+        });
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          handleSessionExpired();
+          return;
+        }
+        if (isNetworkFailure(err)) {
+          setIsOnline(false);
+          queueOfflineAction(op, dict.offlineSavedLocallyToast);
+          return;
+        }
+        throw err;
+      } finally {
+        setBusyEntryId(null);
+      }
+    },
+    [authUser, dict, handleSessionExpired, loadDashboard, queueOfflineAction, selectedMonth, showToast]
+  );
+
+  const handleUpdateEntry = useCallback(
+    async (entry: EntryItem, patch: UpdateEntryInput) => {
+      if (!authUser) return;
+      const op: OfflineOp = {
+        clientOpId: generateClientUuid(),
+        createdAt: new Date().toISOString(),
+        kind: 'update_entry',
+        payload: { entryId: entry.id, ...patch }
+      };
+
+      if (!navigator.onLine) {
+        setIsOnline(false);
+        queueOfflineAction(op, dict.offlineSavedLocallyToast);
+        return;
+      }
+
+      setBusyEntryId(entry.id);
+      try {
+        const res = await updateEntry(entry.id, patch);
+        await loadDashboard(selectedMonth);
+        haptic('confirm');
+        showToast({
+          message: dict.entryUpdatedToast,
+          undoActionId: res.actionId
+        });
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          handleSessionExpired();
+          return;
+        }
+        if (isNetworkFailure(err)) {
+          setIsOnline(false);
+          queueOfflineAction(op, dict.offlineSavedLocallyToast);
+          return;
+        }
+        throw err;
+      } finally {
+        setBusyEntryId(null);
+      }
+    },
+    [authUser, dict, handleSessionExpired, loadDashboard, queueOfflineAction, selectedMonth, showToast]
+  );
+
+  const handleDeleteEntry = useCallback(
+    async (entry: EntryItem) => {
+      if (!authUser) return;
+      const label = entryToastLabel(entry);
+      const op: OfflineOp = {
+        clientOpId: generateClientUuid(),
+        createdAt: new Date().toISOString(),
+        kind: 'delete_entry',
+        payload: { entryId: entry.id }
+      };
+
+      if (!navigator.onLine) {
+        setIsOnline(false);
+        queueOfflineAction(op, dict.offlineSavedLocallyToast);
+        return;
+      }
+
+      setBusyEntryId(entry.id);
+      try {
+        const res = await deleteEntry(entry.id);
+        await loadDashboard(selectedMonth);
+        showToast({
+          message: dict.entryDeletedToast(label),
+          kind: 'info',
+          undoActionId: res.actionId
+        });
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          handleSessionExpired();
+          return;
+        }
+        if (isNetworkFailure(err)) {
+          setIsOnline(false);
+          queueOfflineAction(op, dict.offlineSavedLocallyToast);
+          return;
+        }
+        throw err;
+      } finally {
+        setBusyEntryId(null);
+      }
+    },
+    [authUser, dict, handleSessionExpired, loadDashboard, queueOfflineAction, selectedMonth, showToast]
+  );
+
+  const handleReopenEntry = useCallback(
+    async (entry: EntryItem) => {
+      if (!authUser) return;
+      const label = entryToastLabel(entry);
+      const op: OfflineOp = {
+        clientOpId: generateClientUuid(),
+        createdAt: new Date().toISOString(),
+        kind: 'reopen_entry',
+        payload: { entryId: entry.id }
+      };
+
+      if (!navigator.onLine) {
+        setIsOnline(false);
+        queueOfflineAction(op, dict.offlineSavedLocallyToast);
+        return;
+      }
+
+      setBusyEntryId(entry.id);
+      try {
+        const res = await reopenEntry(entry.id);
+        await loadDashboard(selectedMonth);
+        showToast({
+          message: dict.entryReopenedToast(label),
+          kind: 'info',
+          undoActionId: res.actionId
+        });
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          handleSessionExpired();
+          return;
+        }
+        if (isNetworkFailure(err)) {
+          setIsOnline(false);
+          queueOfflineAction(op, dict.offlineSavedLocallyToast);
+          return;
+        }
+        throw err;
+      } finally {
+        setBusyEntryId(null);
+      }
+    },
+    [authUser, dict, handleSessionExpired, loadDashboard, queueOfflineAction, selectedMonth, showToast]
+  );
+
+  const handleUndo = useCallback(async () => {
+    const targetActionId = toast?.undoActionId;
+    if (!targetActionId) return;
+    setToast(null);
+    try {
+      await undoAction(targetActionId);
+      await loadDashboard(selectedMonth);
+      haptic('confirm');
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        handleSessionExpired();
+      } else {
+        haptic('error');
+      }
+    }
+  }, [handleSessionExpired, loadDashboard, selectedMonth, toast]);
+
+  const handleToggleExpense = useCallback(
+    async (expenseId: string) => {
+      if (!authUser) return;
+      const targetExp = dashboard?.expenses.find((e) => e.id === expenseId);
+      const nextPaid = targetExp ? !targetExp.paid : true;
+      const op: OfflineOp = {
+        clientOpId: generateClientUuid(),
+        createdAt: new Date().toISOString(),
+        kind: 'toggle_expense_paid',
+        payload: { expenseId, month: selectedMonth, targetPaid: nextPaid }
+      };
+
+      if (!navigator.onLine) {
+        setIsOnline(false);
+        queueOfflineAction(op, dict.offlineSavedLocallyToast);
+        return;
+      }
+
+      setBusyExpenseId(expenseId);
+      try {
+        await toggleExpensePaid(expenseId, selectedMonth, nextPaid);
+        await loadDashboard(selectedMonth);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          handleSessionExpired();
+          return;
+        }
+        if (isNetworkFailure(err)) {
+          setIsOnline(false);
+          queueOfflineAction(op, dict.offlineSavedLocallyToast);
+        }
+      } finally {
+        setBusyExpenseId(null);
+      }
+    },
+    [authUser, dashboard?.expenses, dict.offlineSavedLocallyToast, handleSessionExpired, loadDashboard, queueOfflineAction, selectedMonth]
+  );
+
+  const handleCreateExpense = useCallback(
+    async (input: CreateExpenseInput) => {
+      if (!authUser) return;
+      const id = input.id ?? generateClientUuid();
+      const op: OfflineOp = {
+        clientOpId: generateClientUuid(),
+        createdAt: new Date().toISOString(),
+        kind: 'create_expense',
+        payload: { ...input, id }
+      };
+
+      if (!navigator.onLine) {
+        setIsOnline(false);
+        queueOfflineAction(op, dict.offlineSavedLocallyToast);
+        return;
+      }
+
+      try {
+        const res = await createExpense({ ...input, id });
+        await loadDashboard(selectedMonth);
+        haptic('confirm');
+        showToast({
+          message: dict.expenseAddedToast(res.expense.name),
+          undoActionId: res.actionId
+        });
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          handleSessionExpired();
+          return;
+        }
+        if (isNetworkFailure(err)) {
+          setIsOnline(false);
+          queueOfflineAction(op, dict.offlineSavedLocallyToast);
+          return;
+        }
+        throw err;
+      }
+    },
+    [authUser, dict, handleSessionExpired, loadDashboard, queueOfflineAction, selectedMonth, showToast]
+  );
+
+  const handleUpdateExpense = useCallback(
+    async (expenseId: string, input: UpdateExpenseInput) => {
+      if (!authUser) return;
+      const op: OfflineOp = {
+        clientOpId: generateClientUuid(),
+        createdAt: new Date().toISOString(),
+        kind: 'update_expense',
+        payload: { expenseId, ...input }
+      };
+
+      if (!navigator.onLine) {
+        setIsOnline(false);
+        queueOfflineAction(op, dict.offlineSavedLocallyToast);
+        return;
+      }
+
+      setBusyExpenseId(expenseId);
+      try {
+        const res = await updateExpense(expenseId, input);
+        await loadDashboard(selectedMonth);
+        haptic('confirm');
+        showToast({
+          message: dict.expenseUpdatedToast(res.expense.name),
+          undoActionId: res.actionId
+        });
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          handleSessionExpired();
+          return;
+        }
+        if (isNetworkFailure(err)) {
+          setIsOnline(false);
+          queueOfflineAction(op, dict.offlineSavedLocallyToast);
+          return;
+        }
+        throw err;
+      } finally {
+        setBusyExpenseId(null);
+      }
+    },
+    [authUser, dict, handleSessionExpired, loadDashboard, queueOfflineAction, selectedMonth, showToast]
+  );
+
+  const handleDeleteExpense = useCallback(
+    async (expense: ExpenseItem) => {
+      if (!authUser) return;
+      const op: OfflineOp = {
+        clientOpId: generateClientUuid(),
+        createdAt: new Date().toISOString(),
+        kind: 'delete_expense',
+        payload: { expenseId: expense.id }
+      };
+
+      if (!navigator.onLine) {
+        setIsOnline(false);
+        queueOfflineAction(op, dict.offlineSavedLocallyToast);
+        return;
+      }
+
+      setBusyExpenseId(expense.id);
+      try {
+        const res = await deleteExpense(expense.id);
+        await loadDashboard(selectedMonth);
+        showToast({
+          message: dict.expenseDeletedToast(expense.name),
+          kind: 'info',
+          undoActionId: res.actionId
+        });
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          handleSessionExpired();
+          return;
+        }
+        if (isNetworkFailure(err)) {
+          setIsOnline(false);
+          queueOfflineAction(op, dict.offlineSavedLocallyToast);
+        }
+      } finally {
+        setBusyExpenseId(null);
+      }
+    },
+    [authUser, dict, handleSessionExpired, loadDashboard, queueOfflineAction, selectedMonth, showToast]
+  );
+
+  const handleCreateEntry = useCallback(
+    async (input: CreateEntryInput) => {
+      if (!authUser) return;
+      const id = input.id ?? generateClientUuid();
+      const op: OfflineOp = {
+        clientOpId: generateClientUuid(),
+        createdAt: new Date().toISOString(),
+        kind: 'add_entry',
+        payload: { ...input, id }
+      };
+
+      if (!navigator.onLine) {
+        setIsOnline(false);
+        queueOfflineAction(op, dict.offlineSavedLocallyToast);
+        return;
+      }
+
+      try {
+        const res = await createEntry({ ...input, id });
+        await loadDashboard(selectedMonth);
+        haptic('confirm');
+        trackAnonymousEvent('entry_created');
+        showToast({
+          message: dict.addedToast(input.source, formatRubles(input.amount)),
+          undoActionId: res.actionId
+        });
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          handleSessionExpired();
+          return;
+        }
+        if (isNetworkFailure(err)) {
+          setIsOnline(false);
+          queueOfflineAction(op, dict.offlineSavedLocallyToast);
+          return;
+        }
+        throw err;
+      }
+    },
+    [authUser, dict, handleSessionExpired, loadDashboard, queueOfflineAction, selectedMonth, showToast]
+  );
+
+  const handleCreateClient = useCallback(
+    async (input: CreateClientInput): Promise<ClientItem | null> => {
+      if (!authUser) return null;
+      const res = await createClient(input);
+      await loadDashboard(selectedMonth);
+      haptic('confirm');
+      trackAnonymousEvent('client_created');
+      showToast({ message: dict.clientsSavedToast(res.client.name), kind: 'success' });
+      return res.client;
+    },
+    [authUser, dict, loadDashboard, selectedMonth, showToast]
+  );
+
+  const handleUpdateClient = useCallback(
+    async (id: string, patch: UpdateClientInput): Promise<ClientItem | null> => {
+      if (!authUser) return null;
+      const res = await updateClient(id, patch);
+      await loadDashboard(selectedMonth);
+      haptic('confirm');
+      showToast({ message: dict.clientsSavedToast(res.client.name), kind: 'success' });
+      return res.client;
+    },
+    [authUser, dict, loadDashboard, selectedMonth, showToast]
+  );
+
+  const handleDeleteClient = useCallback(
+    async (client: ClientItem) => {
+      if (!authUser) return;
+      haptic('delete');
+      await deleteClient(client.id);
+      await loadDashboard(selectedMonth);
+      showToast({ message: dict.clientsDeletedToast(client.name), kind: 'info' });
+    },
+    [authUser, dict, loadDashboard, selectedMonth, showToast]
+  );
+
+  const handleRequestPickContact = useCallback(
+    (onPicked: (contact: { name: string; phone: string }) => void) => {
+      contactPickerCallbackRef.current = onPicked;
+      setContactDisclaimerOpen(true);
+    },
+    []
+  );
+
+  const handleConfirmNativeContactPick = useCallback(async () => {
+    setContactDisclaimerOpen(false);
+    const result = await pickNativePhoneContact();
+    if (result.status === 'picked' && (result.name || result.phone)) {
+      const picked = { name: result.name ?? '', phone: result.phone ?? '' };
+      contactPickerCallbackRef.current?.(picked);
+      haptic('confirm');
+      if (picked.name) {
+        showToast({ message: dict.contactPickedToast(picked.name), kind: 'success' });
+      }
+    }
+    contactPickerCallbackRef.current = null;
+  }, [dict, showToast]);
+
+  const handleManualContactEntry = useCallback(() => {
+    setContactDisclaimerOpen(false);
+    contactPickerCallbackRef.current?.({ name: '', phone: '' });
+    contactPickerCallbackRef.current = null;
+  }, []);
+
+  if (!authReady) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <div className="app-viewport" aria-busy="true" />
+      </MotionConfig>
+    );
+  }
+
+  if (!authUser) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <AuthScreen
+          needsOwnerSetup={needsOwnerSetup}
+          registrationMode={registrationMode}
+          telegramConfig={telegramConfig}
+          initialInviteCode={initialInviteCode}
+          prefs={prefs}
+          dict={dict}
+          offlineHint={authOfflineHint}
+          onUpdatePrefs={handleUpdatePrefs}
+          onToast={(message, kind) => showToast({ message, kind })}
+          onAuthenticated={handleAuthenticated}
+        />
+        <TopToast
+          toast={toast}
+          undoLabel={dict.undoLabel}
+          dismissAria={dict.toastDismissAria}
+          onUndo={() => void handleUndo()}
+          onDismiss={dismissToast}
+        />
+      </MotionConfig>
+    );
+  }
+
+  if (pinLocked) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <PinLockScreen
+          user={authUser}
+          isOnline={isOnline}
+          hasPasskey={passkeyCount > 0}
+          dict={dict}
+          onUnlocked={() => {
+            markPinUnlocked(authUser.id);
+            setPinLocked(false);
+          }}
+          onLogout={() => void handleLogout()}
+        />
+      </MotionConfig>
+    );
+  }
+
+  const clients = dashboard?.clients ?? [];
+  const showOfflinePill = !isOnline || outboxCount > 0 || syncing;
+  const showUpdateBanner =
+    !IS_PLAY_FLAVOR &&
+    Boolean(updateInfo?.hasUpdate && updateInfo.downloadUrl) &&
+    !updateBannerDismissed;
+  const anyBottomSheetOpen =
+    settingsOpen ||
+    expensesOpen ||
+    calendarOpen ||
+    addOpen ||
+    Boolean(partialEntry) ||
+    contactDisclaimerOpen;
+  const anyOverlayOpen = anyBottomSheetOpen || topMonthMenuOpen;
+  const navTone: 'dark' | 'velvet-light' =
+    prefs.theme === 'aura' && (addOpen || Boolean(partialEntry)) ? 'velvet-light' : 'dark';
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <div className="app-viewport" vaul-drawer-wrapper="">
+        {activeTab === 'history' ? <div className="history-top-aura" aria-hidden="true" /> : null}
+        <main
+          className={`app-frame${showOfflinePill ? ' has-offline-pill' : ''}${activeTab === 'history' ? ' is-history-view' : ''}`}
+        >
+          <HeaderBar
+            month={selectedMonth}
+            currentYear={currentYear}
+            monthMenuOpen={topMonthMenuOpen}
+            dict={dict}
+            onPrevMonth={() => {
+              setTopMonthMenuOpen(false);
+              triggerHeroPulse(1.05, 0.25);
+              setSelectedMonth((m) => shiftMonth(m, -1));
+            }}
+            onNextMonth={() => {
+              setTopMonthMenuOpen(false);
+              triggerHeroPulse(1.05, 0.75);
+              setSelectedMonth((m) => shiftMonth(m, 1));
+            }}
+            onToggleMonthMenu={() => setTopMonthMenuOpen((v) => !v)}
+          />
+
+          <AnimatePresence>
+            {showOfflinePill ? (
+              <motion.div
+                key="offline-pill"
+                className="offline-pill-row"
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
+              >
+                <button
+                  type="button"
+                  className={isOnline ? 'offline-status-pill is-syncable' : 'offline-status-pill'}
+                  onClick={() => {
+                    if (isOnline) void flushOutbox(false);
+                  }}
+                  disabled={!isOnline || syncing}
+                >
+                  {syncing ? (
+                    <RefreshCw size={14} strokeWidth={2.2} className="spin-icon" aria-hidden="true" />
+                  ) : !isOnline ? (
+                    <WifiOff size={14} strokeWidth={2.2} aria-hidden="true" />
+                  ) : (
+                    <RefreshCw size={14} strokeWidth={2.2} aria-hidden="true" />
+                  )}
+                  <span>
+                    {syncing
+                      ? dict.offlineSyncing
+                      : !isOnline
+                        ? dict.offlineBadge
+                        : dict.offlineSyncNow}
+                  </span>
+                  {outboxCount > 0 ? (
+                    <>
+                      <DotSep />
+                      <span className="tabular">{dict.offlinePendingCount(outboxCount)}</span>
+                    </>
+                  ) : null}
+                </button>
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
+
+          <AnimatePresence>
+            {showUpdateBanner && updateInfo?.downloadUrl ? (
+              <motion.div
+                key="update-banner"
+                className="update-banner-row"
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
+              >
+                <a
+                  href={updateInfo.downloadUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="update-status-pill"
+                  onClick={() => haptic('tap')}
+                >
+                  <Download size={14} strokeWidth={2.2} aria-hidden="true" />
+                  <span>{dict.updateAvailableLabel(updateInfo.latestVersion)}</span>
+                </a>
+                <button
+                  type="button"
+                  className="update-dismiss-btn"
+                  aria-label={dict.closeLabel}
+                  onClick={() => {
+                    haptic('tap');
+                    setUpdateBannerDismissed(true);
+                  }}
+                >
+                  <X size={14} strokeWidth={2.2} aria-hidden="true" />
+                </button>
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
+
+          {error && !dashboard ? (
+            <div className="error-card">
+              <p className="empty-state-title">{dict.loadError}</p>
+              <button
+                type="button"
+                className="primary-submit-btn"
+                onClick={() => void loadDashboard(selectedMonth)}
+              >
+                {dict.retryLabel}
+              </button>
+            </div>
+          ) : (
+            <>
+              {activeTab === 'home' ? (
+                <HeroBalance
+                  receivedTotal={dashboard?.receivedTotal ?? 0}
+                  pendingTotal={dashboard?.pendingTotal ?? 0}
+                  theme={prefs.theme}
+                  heroAnimation={prefs.heroAnimation}
+                  dict={dict}
+                  externalPulse={heroPulse}
+                  paused={anyOverlayOpen}
+                />
+              ) : null}
+
+              <div className={activeTab === 'home' ? 'dashboard-stack is-home' : 'dashboard-stack is-history'}>
+                {activeTab === 'home' ? (
+                  <motion.div
+                    key="tab-home"
+                    className="dashboard-tab-panel is-home"
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+                  >
+                    <ExpensesCard
+                      month={selectedMonth}
+                      expensesTotal={dashboard?.expensesTotal ?? 0}
+                      afterExpenses={dashboard?.afterExpenses ?? 0}
+                      nextExpense={dashboard?.nextExpense ?? null}
+                      dict={dict}
+                      onOpenExpenses={() => setExpensesOpen(true)}
+                      onWavePulse={(relX) => triggerHeroPulse(1.0, relX)}
+                    />
+
+                    <WaitingListCard
+                      entries={dashboard?.pendingEntries ?? []}
+                      pendingTotal={dashboard?.pendingTotal ?? 0}
+                      today={dashboard?.today ?? initialToday}
+                      busyEntryId={busyEntryId}
+                      dict={dict}
+                      onMarkReceived={(entry) => {
+                        triggerHeroPulse(1.45, 0.78);
+                        void handleMarkReceived(entry);
+                      }}
+                      onOpenPartial={(entry) => setPartialEntry(entry)}
+                      onWavePulse={(relX) => triggerHeroPulse(1.15, relX)}
+                    />
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key="tab-history"
+                    className="dashboard-tab-panel is-history"
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+                  >
+                    <HistoryView
+                      entries={dashboard?.receivedEntries ?? []}
+                      receivedTotal={dashboard?.receivedTotal ?? 0}
+                      dict={dict}
+                      onSelectEntry={(entry) => setPartialEntry(entry)}
+                    />
+                  </motion.div>
+                )}
+              </div>
+            </>
+          )}
+        </main>
+      </div>
+
+      <TopToast
+        toast={toast}
+        undoLabel={dict.undoLabel}
+        dismissAria={dict.toastDismissAria}
+        onUndo={() => void handleUndo()}
+        onDismiss={dismissToast}
+      />
+
+      <TopMonthMenu
+        open={topMonthMenuOpen}
+        selectedMonth={selectedMonth}
+        currentMonth={currentMonth}
+        monthsWithEntries={monthsWithEntries}
+        dict={dict}
+        onSelectMonth={setSelectedMonth}
+        onClose={() => setTopMonthMenuOpen(false)}
+      />
+
+      <BottomDock
+        activeTab={activeTab}
+        calendarOpen={calendarOpen}
+        settingsOpen={settingsOpen}
+        hidePrimaryCta={anyBottomSheetOpen}
+        keyboardOpen={keyboardOpen}
+        navTone={navTone}
+        dict={dict}
+        onSelectTab={(tab) => {
+          closeAllSheets();
+          if (tab !== activeTab) {
+            triggerHeroPulse(0.95, tab === 'home' ? 0.35 : 0.65);
+          }
+          setActiveTab(tab);
+        }}
+        onToggleCalendar={() => {
+          const next = !calendarOpen;
+          closeAllSheets();
+          setCalendarOpen(next);
+        }}
+        onToggleSettings={() => {
+          const next = !settingsOpen;
+          closeAllSheets();
+          setSettingsOpen(next);
+        }}
+        onAddIncome={() => {
+          closeAllSheets();
+          triggerHeroPulse(1.35, 0.5);
+          setAddOpen(true);
+        }}
+        onWavePulse={(relX) => triggerHeroPulse(1.35, relX)}
+      />
+
+      <SettingsSheet
+        open={settingsOpen}
+        prefs={prefs}
+        notifPrefs={notifPrefs}
+        user={authUser}
+        entitlements={entitlements}
+        clients={clients}
+        updateInfo={updateInfo}
+        isOnline={isOnline}
+        pinEnabled={pinEnabled}
+        offlinePendingCount={outboxCount}
+        keyboardOpen={keyboardOpen}
+        telegramConfig={telegramConfig}
+        telegramLink={telegramLink}
+        dict={dict}
+        onUpdatePrefs={handleUpdatePrefs}
+        onUpdateNotifPrefs={handleUpdateNotifPrefs}
+        onCreateClient={handleCreateClient}
+        onUpdateClient={handleUpdateClient}
+        onDeleteClient={handleDeleteClient}
+        onRequestPickContact={handleRequestPickContact}
+        onUserUpdated={(nextUser) => {
+          setAuthUser(nextUser);
+          saveLastUser(nextUser);
+        }}
+        onUpdateInfoChanged={setUpdateInfo}
+        onPinChanged={setPinEnabled}
+        onPasskeyCountChanged={setPasskeyCount}
+        onTelegramLinkChanged={setTelegramLink}
+        onLockNow={() => {
+          clearPinUnlockState(authUser.id);
+          setPinLocked(true);
+        }}
+        onLogout={handleLogout}
+        onToast={(message, kind) => showToast({ message, kind })}
+        onClose={() => setSettingsOpen(false)}
+      />
+
+      <ExpensesSheet
+        open={expensesOpen}
+        month={selectedMonth}
+        theme={prefs.theme}
+        expenses={dashboard?.expenses ?? []}
+        expensesTotal={dashboard?.expensesTotal ?? 0}
+        busyExpenseId={busyExpenseId}
+        keyboardOpen={keyboardOpen}
+        dict={dict}
+        onToggleExpense={handleToggleExpense}
+        onCreateExpense={handleCreateExpense}
+        onUpdateExpense={handleUpdateExpense}
+        onDeleteExpense={handleDeleteExpense}
+        onClose={() => setExpensesOpen(false)}
+      />
+
+      <CalendarSheet
+        open={calendarOpen}
+        selectedMonth={selectedMonth}
+        currentMonth={currentMonth}
+        monthsWithEntries={monthsWithEntries}
+        keyboardOpen={keyboardOpen}
+        dict={dict}
+        onSelectMonth={setSelectedMonth}
+        onClose={() => setCalendarOpen(false)}
+      />
+
+      <QuickAddSheet
+        open={addOpen}
+        theme={prefs.theme}
+        keyboardOpen={keyboardOpen}
+        userSources={userSources}
+        clients={clients}
+        lastHourlyRates={dashboard?.lastHourlyRates ?? {}}
+        defaultSendersBySource={defaultSendersBySource}
+        dict={dict}
+        onSubmit={handleCreateEntry}
+        onCreateClient={handleCreateClient}
+        onRequestPickContact={handleRequestPickContact}
+        onClose={() => setAddOpen(false)}
+      />
+
+      <PartialPaySheet
+        entry={partialEntry}
+        theme={prefs.theme}
+        keyboardOpen={keyboardOpen}
+        userSources={userSources}
+        clients={clients}
+        dict={dict}
+        onConfirmPartial={handlePartialReceive}
+        onUpdateEntry={handleUpdateEntry}
+        onDeleteEntry={handleDeleteEntry}
+        onReopenEntry={handleReopenEntry}
+        onCreateClient={handleCreateClient}
+        onRequestPickContact={handleRequestPickContact}
+        onToast={(message, kind) => showToast({ message, kind })}
+        onClose={() => setPartialEntry(null)}
+      />
+
+      <ContactPickerDisclaimerSheet
+        open={contactDisclaimerOpen}
+        dict={dict}
+        onConfirmPick={() => void handleConfirmNativeContactPick()}
+        onManualEntry={handleManualContactEntry}
+        onClose={() => {
+          setContactDisclaimerOpen(false);
+          contactPickerCallbackRef.current = null;
+        }}
+      />
+    </MotionConfig>
+  );
+}

@@ -1,0 +1,1014 @@
+import type { LangMode } from '../types/finance';
+
+export interface CopyDictionary {
+  locale: 'ru-RU' | 'en-US';
+  months: readonly string[];
+  monthsShort: readonly string[];
+  monthsGrid: readonly string[];
+  prevYearAria: string;
+  nextYearAria: string;
+  expectedMorePrefix: string;
+  allPaidUp: string;
+  expensesTitle: string;
+  afterExpensesLabel: string;
+  expensesEmptySubtitle: string;
+  expensesAllPaidSubtitle: string;
+  waitingTitle: string;
+  recordsCount: (n: number) => string;
+  markReceived: string;
+  partialAction: string;
+  waitingEmpty: string;
+  waitingEmptyHint: string;
+  sincePrefix: string;
+  expectedByPrefix: string;
+  dueTodayLabel: string;
+  duePassedLabel: string;
+  navHome: string;
+  navHistory: string;
+  navCalendar: string;
+  navSettings: string;
+  addIncomeCta: string;
+  historyTitle: string;
+  historyEmpty: string;
+  historySearchPlaceholder: string;
+  historySearchClearAria: string;
+  historySearchEmpty: string;
+  historyFilteredCount: (shown: number, total: number) => string;
+  settingsTitle: string;
+  themeLabel: string;
+  themeAura: string;
+  themeSwiss: string;
+  languageLabel: string;
+  langHybrid: string;
+  langRu: string;
+  langEn: string;
+  animationLabel: string;
+  animWaves: string;
+  animAurora: string;
+  animSilk: string;
+  animOff: string;
+  expensesSheetTitle: string;
+  expensesPaidCount: (paid: number, total: number) => string;
+  billingDayLabel: (day: number) => string;
+  expenseAddToggle: string;
+  expenseNameLabel: string;
+  expenseNamePlaceholder: string;
+  expenseAmountLabel: string;
+  expenseDayLabel: string;
+  expenseAddSubmit: string;
+  expenseEditAria: (name: string) => string;
+  expenseEditSubmit: string;
+  expenseUpdatedToast: (name: string) => string;
+  expenseDeleteAria: (name: string) => string;
+  expenseDeletedToast: (name: string) => string;
+  expenseAddedToast: (name: string) => string;
+  calendarTitle: string;
+  backToCurrentMonth: string;
+  addTitle: string;
+  statusPending: string;
+  statusReceived: string;
+  modeAmount: string;
+  modeHourly: string;
+  amountLabel: string;
+  amountPlaceholder: string;
+  hoursLabel: string;
+  rateLabel: string;
+  sourceLabel: string;
+  sourcePresets: readonly string[];
+  sourceOtherLabel: string;
+  customSourcePlaceholder: string;
+  quickAddMoreDetails: string;
+  quickAddLessDetails: string;
+  quickAddAmountAria: string;
+  senderLabel: string;
+  senderPlaceholder: string;
+  dateLabel: string;
+  receivedDateLabel: string;
+  expectedDateLabel: string;
+  chipNoDueDate: string;
+  chipTomorrow: string;
+  chipFriday: string;
+  chipWeekEnd: string;
+  chipPickDate: string;
+  noteLabel: string;
+  notePlaceholder: string;
+  saveEntry: string;
+  undoLabel: string;
+  receivedToast: (source: string, amountText: string) => string;
+  addedToast: (source: string, amountText: string) => string;
+  partialTitle: string;
+  partialHeaderPrefix: string;
+  partialRemaining: string;
+  partialFullChip: string;
+  partialConfirm: string;
+  entryTabPay: string;
+  entryTabEdit: string;
+  entryEditTitle: string;
+  entryPaidProgress: (paidText: string, totalText: string) => string;
+  entryRemainingOf: (totalText: string) => string;
+  entrySaveChanges: string;
+  entryDeleteBtn: string;
+  entryReopenBtn: string;
+  entryUpdatedToast: string;
+  entryDeletedToast: (label: string) => string;
+  entryReopenedToast: (label: string) => string;
+  entryAmountBelowPaidError: (paidText: string) => string;
+  historyEditHintAria: (source: string) => string;
+  closeLabel: string;
+  prevMonthAria: string;
+  nextMonthAria: string;
+  openCalendarAria: string;
+  openSettingsAria: string;
+  loadError: string;
+  retryLabel: string;
+  // Auth, Passkey, PIN, Invites, Tokens, Offline
+  authSubtitle: string;
+  authOwnerSetupTitle: string;
+  authRegisterTitle: string;
+  authLoginTitle: string;
+  authTabLogin: string;
+  authTabRegister: string;
+  authUsernameLabel: string;
+  authUsernamePlaceholder: string;
+  authPasswordLabel: string;
+  authPasswordPlaceholder: string;
+  authPasswordLoginPlaceholder: string;
+  authInviteLabel: string;
+  authInvitePlaceholder: string;
+  authHaveInviteLink: string;
+  authPasswordManagerHint: string;
+  authErrorUsernameRequired: string;
+  authErrorUsernameInvalid: string;
+  authErrorPasswordRequired: string;
+  authErrorPasswordShort: string;
+  authErrorInviteRequired: string;
+  authLoginSubmit: string;
+  authRegisterSubmit: string;
+  authOwnerSubmit: string;
+  authPasskeyButton: string;
+  authClosedHint: string;
+  authSwitchToLoginPrefix: string;
+  authSwitchToLoginAction: string;
+  authSwitchToRegisterPrefix: string;
+  authSwitchToRegisterAction: string;
+  validationAmountPositive: string;
+  validationExpenseFields: string;
+  validationPinFourDigits: string;
+  // Haptics & Notifications in Settings
+  settingsHapticsLabel: string;
+  hapticsOff: string;
+  hapticsSoft: string;
+  hapticsStrong: string;
+  settingsNotificationsTitle: string;
+  notifChannelLabel: string;
+  notifChannelApp: string;
+  notifChannelTelegram: string;
+  notifChannelBoth: string;
+  notifChannelOff: string;
+  notifTimeLabel: string;
+  notifDebtorsLabel: string;
+  notifExpensesLabel: string;
+  notifTestButton: string;
+  notifTestTitle: string;
+  notifTestBody: string;
+  notifTestScheduledToast: string;
+  notifTestWebPreviewToast: string;
+  notifPermissionDeniedToast: string;
+  notifPermissionDeniedHint: string;
+  notifTelegramBotPendingHint: string;
+  notifTelegramNotLinkedHint: string;
+  pinEnterTitle: string;
+  pinSetupTitle: string;
+  pinConfirmTitle: string;
+  pinWrongError: string;
+  pinMismatchError: string;
+  pinLockoutError: (seconds: number) => string;
+  pinUnlockPasskey: string;
+  pinLogoutButton: string;
+  pinBackspaceAria: string;
+  settingsAccountSection: string;
+  settingsOwnerBadge: string;
+  settingsUserBadge: string;
+  settingsLockNow: string;
+  settingsLogout: string;
+  settingsLogoutOfflineWarn: (count: number) => string;
+  settingsLogoutConfirm: string;
+  settingsCancel: string;
+  settingsSecuritySection: string;
+  settingsPinLabel: string;
+  settingsPinOn: string;
+  settingsPinOff: string;
+  settingsPinEnable: string;
+  settingsPinChange: string;
+  settingsPinDisable: string;
+  settingsPinSave: string;
+  settingsPinSavedToast: string;
+  settingsPinDisabledToast: string;
+  settingsPasskeysTitle: string;
+  settingsPasskeyAdd: string;
+  settingsPasskeyEmpty: string;
+  settingsPasskeyAddedToast: string;
+  settingsPasskeyDeletedToast: string;
+  settingsInvitesTitle: string;
+  settingsInviteLabelPlaceholder: string;
+  settingsInviteCreate: string;
+  settingsInviteCopyLink: string;
+  settingsInviteCopied: string;
+  settingsInviteEmpty: string;
+  settingsInviteUses: (used: number, max: number) => string;
+  settingsTokensTitle: string;
+  settingsTokenLabelPlaceholder: string;
+  settingsTokenCreate: string;
+  settingsTokenOnceHint: string;
+  settingsTokenCopy: string;
+  settingsTokenEmpty: string;
+  offlineBadge: string;
+  offlinePendingCount: (n: number) => string;
+  offlineSyncing: string;
+  offlineSyncNow: string;
+  offlineSavedLocallyToast: string;
+  offlineSyncedToast: (n: number) => string;
+  // Telegram & Top Toast
+  authTelegramButton: string;
+  authTelegramUnavailableToast: string;
+  settingsTelegramTitle: string;
+  settingsTelegramUnlinked: string;
+  settingsTelegramBotPending: string;
+  settingsTelegramLink: string;
+  settingsTelegramUnlink: string;
+  settingsTelegramNotifications: string;
+  settingsTelegramLinkedToast: string;
+  settingsTelegramUnlinkedToast: string;
+  settingsTelegramNotifOnToast: string;
+  settingsTelegramNotifOffToast: string;
+  toastDismissAria: string;
+  // v0.8.0: Clients, Contact Picker, AI Bank Import, Plan/License, Telemetry, Updates
+  clientsSectionTitle: string;
+  clientsAddBtn: string;
+  clientsPickFromBookBtn: string;
+  clientsNamePlaceholder: string;
+  clientsPhonePlaceholder: string;
+  clientsTelegramPlaceholder: string;
+  clientsNotePlaceholder: string;
+  clientsSaveBtn: string;
+  clientsEmptyHint: string;
+  clientsQuickNewChip: string;
+  clientsLinkedLabel: string;
+  clientsUnlinkChip: string;
+  clientsSavedToast: (name: string) => string;
+  clientsDeletedToast: (name: string) => string;
+  clientsNameRequiredError: string;
+  clientCallAction: string;
+  clientTelegramAction: string;
+  clientRemindAction: string;
+  clientRemindCopiedToast: string;
+  clientRemindTemplate: (name: string | null, amountText: string) => string;
+  contactDisclaimerTitle: string;
+  contactDisclaimerText: string;
+  contactDisclaimerAndroidNote: string;
+  contactDisclaimerWebNote: string;
+  contactDisclaimerConfirmBtn: string;
+  contactDisclaimerManualBtn: string;
+  contactPickedToast: (name: string) => string;
+  settingsAiImportTitle: string;
+  settingsAiImportSubtitle: string;
+  settingsAiImportCopyPrompt: string;
+  settingsAiImportPromptCopied: string;
+  settingsPlanOwner: string;
+  settingsPlanPro: string;
+  settingsPlanProBeta: string;
+  settingsPlanSelfHosted: string;
+  settingsPlanFree: string;
+  settingsLicenseRedeemTitle: string;
+  settingsLicensePlaceholder: string;
+  settingsLicenseRedeemBtn: string;
+  settingsLicenseRedeemedToast: string;
+  settingsLicenseOwnerTitle: string;
+  settingsLicenseCreate30d: string;
+  settingsLicenseCreateLifetime: string;
+  settingsLicenseCreatedToast: string;
+  settingsLicenseCopyCode: string;
+  settingsLicenseEmpty: string;
+  settingsTelemetryTitle: string;
+  settingsTelemetryLabel: string;
+  settingsTelemetryHint: string;
+  settingsOwnerMetricsTitle: string;
+  settingsOwnerMetricsUsers: string;
+  settingsOwnerMetricsPro: string;
+  settingsOwnerMetricsToday: string;
+  settingsOwnerMetrics7d: string;
+  updateAvailableLabel: (version: string) => string;
+  updateDownloadBtn: string;
+  updateCheckBtn: string;
+  updateUpToDateToast: string;
+}
+
+const RU_MONTHS = [
+  'Январь',
+  'Февраль',
+  'Март',
+  'Апрель',
+  'Май',
+  'Июнь',
+  'Июль',
+  'Август',
+  'Сентябрь',
+  'Октябрь',
+  'Ноябрь',
+  'Декабрь'
+] as const;
+
+const RU_MONTHS_SHORT = [
+  'янв',
+  'фев',
+  'мар',
+  'апр',
+  'мая',
+  'июн',
+  'июл',
+  'авг',
+  'сен',
+  'окт',
+  'ноя',
+  'дек'
+] as const;
+
+const RU_MONTHS_GRID = [
+  'Янв',
+  'Фев',
+  'Мар',
+  'Апр',
+  'Май',
+  'Июн',
+  'Июл',
+  'Авг',
+  'Сен',
+  'Окт',
+  'Ноя',
+  'Дек'
+] as const;
+
+const EN_MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December'
+] as const;
+
+const EN_MONTHS_SHORT = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec'
+] as const;
+
+function ruRecordsPlural(n: number): string {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return `${n} запись`;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${n} записи`;
+  return `${n} записей`;
+}
+
+const RU_BASE: CopyDictionary = {
+  locale: 'ru-RU',
+  months: RU_MONTHS,
+  monthsShort: RU_MONTHS_SHORT,
+  monthsGrid: RU_MONTHS_GRID,
+  prevYearAria: 'Предыдущий год',
+  nextYearAria: 'Следующий год',
+  expectedMorePrefix: 'Ожидается еще',
+  allPaidUp: 'Ожидаемых выплат нет',
+  expensesTitle: 'Расходники',
+  afterExpensesLabel: 'После расходников:',
+  expensesEmptySubtitle: 'Без списаний',
+  expensesAllPaidSubtitle: 'Все оплачены',
+  waitingTitle: 'Ждут оплаты',
+  recordsCount: ruRecordsPlural,
+  markReceived: 'Пришло',
+  partialAction: 'Частичная оплата',
+  waitingEmpty: 'Все выплаты получены',
+  waitingEmptyHint: 'Новые долги и смены появятся здесь сразу после добавления',
+  sincePrefix: 'с',
+  expectedByPrefix: 'до',
+  dueTodayLabel: 'проверить сегодня',
+  duePassedLabel: 'пора проверить',
+  navHome: 'Главная',
+  navHistory: 'История',
+  navCalendar: 'Календарь',
+  navSettings: 'Настройки',
+  addIncomeCta: 'Доход',
+  historyTitle: 'Поступления за месяц',
+  historyEmpty: 'В этом месяце поступлений пока нет',
+  historySearchPlaceholder: 'Поиск по сумме, человеку...',
+  historySearchClearAria: 'Очистить поиск',
+  historySearchEmpty: 'Ничего не найдено',
+  historyFilteredCount: (shown, total) => `${shown} из ${total}`,
+  settingsTitle: 'Настройки',
+  themeLabel: 'Тема оформления',
+  themeAura: 'Aura Dark',
+  themeSwiss: 'Warm Swiss Dark',
+  languageLabel: 'Язык интерфейса',
+  langHybrid: 'EN / RU',
+  langRu: 'Русский',
+  langEn: 'English',
+  animationLabel: 'Фон Hero (React Bits)',
+  animWaves: 'Waves',
+  animAurora: 'Aurora',
+  animSilk: 'Silk',
+  animOff: 'Выкл',
+  expensesSheetTitle: 'Расходники и подписки',
+  expensesPaidCount: (paid, total) => `Оплачено ${paid} из ${total}`,
+  billingDayLabel: (day) => `${day}-е число`,
+  expenseAddToggle: 'Добавить расходник',
+  expenseNameLabel: 'Название',
+  expenseNamePlaceholder: 'Интернет, сервер, подписка',
+  expenseAmountLabel: 'Сумма, ₽',
+  expenseDayLabel: 'День списания',
+  expenseAddSubmit: 'Добавить',
+  expenseEditAria: (name) => `Изменить расходник ${name}`,
+  expenseEditSubmit: 'Сохранить',
+  expenseUpdatedToast: (name) => `Расходник "${name}" обновлен`,
+  expenseDeleteAria: (name) => `Удалить расходник ${name}`,
+  expenseDeletedToast: (name) => `Расходник "${name}" удален`,
+  expenseAddedToast: (name) => `Расходник "${name}" добавлен`,
+  calendarTitle: 'Выбор месяца',
+  backToCurrentMonth: 'Текущий месяц',
+  addTitle: 'Новая запись',
+  statusPending: 'В ожидании',
+  statusReceived: 'Получено',
+  modeAmount: 'Сумма',
+  modeHourly: 'Почасовка',
+  amountLabel: 'Сумма',
+  amountPlaceholder: '0',
+  hoursLabel: 'Часы',
+  rateLabel: 'Ставка, ₽/ч',
+  sourceLabel: 'Источник',
+  sourcePresets: ['Зарплата', 'Подработка', 'Долг', 'Другое'] as const,
+  sourceOtherLabel: 'Другое',
+  customSourcePlaceholder: 'Свой источник (Фриланс, Премия...)',
+  quickAddMoreDetails: 'Еще детали',
+  quickAddLessDetails: 'Скрыть детали',
+  quickAddAmountAria: 'Сумма в рублях',
+  senderLabel: 'От кого',
+  senderPlaceholder: 'Имя или компания',
+  dateLabel: 'Дата записи',
+  receivedDateLabel: 'Дата получения',
+  expectedDateLabel: 'Ожидается к',
+  chipNoDueDate: 'Без даты',
+  chipTomorrow: 'Завтра',
+  chipFriday: 'Пятница',
+  chipWeekEnd: 'Конец недели',
+  chipPickDate: 'Дата',
+  noteLabel: 'Заметка',
+  notePlaceholder: 'Короткий комментарий',
+  saveEntry: 'Сохранить',
+  undoLabel: 'Отменить',
+  receivedToast: (source, amountText) => `${source}: ${amountText} зачислено`,
+  addedToast: (source, amountText) => `${source}: ${amountText} сохранено`,
+  partialTitle: 'Частичная оплата',
+  partialHeaderPrefix: 'Оплата',
+  partialRemaining: 'Осталось',
+  partialFullChip: 'Остаток',
+  partialConfirm: 'Засчитать',
+  entryTabPay: 'Оплата',
+  entryTabEdit: 'Изменить',
+  entryEditTitle: 'Запись',
+  entryPaidProgress: (paidText, totalText) => `Внесено ${paidText} из ${totalText}`,
+  entryRemainingOf: (totalText) => `из ${totalText}`,
+  entrySaveChanges: 'Сохранить',
+  entryDeleteBtn: 'Удалить',
+  entryReopenBtn: 'В ожидание',
+  entryUpdatedToast: 'Запись обновлена',
+  entryDeletedToast: (label) => `${label}: удалено`,
+  entryReopenedToast: (label) => `${label}: возвращено в ожидание`,
+  entryAmountBelowPaidError: (paidText) => `Сумма должна быть больше уже внесенных ${paidText}`,
+  historyEditHintAria: (source) => `Открыть запись ${source}`,
+  closeLabel: 'Закрыть',
+  prevMonthAria: 'Предыдущий месяц',
+  nextMonthAria: 'Следующий месяц',
+  openCalendarAria: 'Открыть выбор месяца',
+  openSettingsAria: 'Открыть настройки',
+  loadError: 'Не удалось загрузить данные. Проверь соединение с сервером.',
+  retryLabel: 'Повторить',
+  authSubtitle: 'Учет доходов и выплат',
+  authOwnerSetupTitle: 'Настройка владельца',
+  authRegisterTitle: 'Регистрация',
+  authLoginTitle: 'Вход',
+  authTabLogin: 'Вход',
+  authTabRegister: 'Создать аккаунт',
+  authUsernameLabel: 'Логин',
+  authUsernamePlaceholder: 'Логин',
+  authPasswordLabel: 'Пароль',
+  authPasswordPlaceholder: 'Пароль (от 8 символов)',
+  authPasswordLoginPlaceholder: 'Пароль',
+  authInviteLabel: 'Код приглашения',
+  authInvitePlaceholder: 'Код приглашения',
+  authHaveInviteLink: 'Есть приглашение?',
+  authPasswordManagerHint: 'Поддержка Samsung Pass, Google, Apple, Bitwarden',
+  authErrorUsernameRequired: 'Введите логин',
+  authErrorUsernameInvalid: 'Логин: 3-32 символа (латиница, цифры, ., _, -)',
+  authErrorPasswordRequired: 'Введите пароль',
+  authErrorPasswordShort: 'Пароль не короче 8 символов',
+  authErrorInviteRequired: 'Введите код приглашения',
+  authLoginSubmit: 'Войти',
+  authRegisterSubmit: 'Создать аккаунт',
+  authOwnerSubmit: 'Создать аккаунт',
+  authPasskeyButton: 'Войти по отпечатку / Passkey',
+  authClosedHint: 'Регистрация по приглашению закрыта администратором.',
+  authSwitchToLoginPrefix: 'Уже есть аккаунт?',
+  authSwitchToLoginAction: 'Войти',
+  authSwitchToRegisterPrefix: 'Нет аккаунта?',
+  authSwitchToRegisterAction: 'Создать аккаунт',
+  validationAmountPositive: 'Укажите сумму больше 0',
+  validationExpenseFields: 'Укажите название, сумму и день (1-31)',
+  validationPinFourDigits: 'Введите ровно 4 цифры',
+  settingsHapticsLabel: 'Виброотдача',
+  hapticsOff: 'Выкл',
+  hapticsSoft: 'Мягкая',
+  hapticsStrong: 'Сильная',
+  settingsNotificationsTitle: 'Уведомления',
+  notifChannelLabel: 'Канал напоминаний',
+  notifChannelApp: 'Приложение',
+  notifChannelTelegram: 'Telegram',
+  notifChannelBoth: 'Оба',
+  notifChannelOff: 'Выкл',
+  notifTimeLabel: 'Время напоминания',
+  notifDebtorsLabel: 'Должники и выплаты',
+  notifExpensesLabel: 'Дни списания EXPENSES',
+  notifTestButton: 'Проверить уведомление',
+  notifTestTitle: 'IncomeCheck - Проверка',
+  notifTestBody: 'Напоминания о выплатах и расходниках работают',
+  notifTestScheduledToast: 'Тестовое уведомление отправлено',
+  notifTestWebPreviewToast: 'Проверка уведомления (в APK приходит системный пуш)',
+  notifPermissionDeniedToast: 'Нет разрешения на уведомления в системе',
+  notifPermissionDeniedHint: 'Разрешите уведомления в системных настройках Android',
+  notifTelegramBotPendingHint: 'Telegram-бот еще не подключен на сервере',
+  notifTelegramNotLinkedHint: 'Привяжите Telegram выше, чтобы получать напоминания в боте',
+  pinEnterTitle: 'Введите PIN-код',
+  pinSetupTitle: 'Придумайте 4-значный PIN',
+  pinConfirmTitle: 'Повторите 4-значный PIN',
+  pinWrongError: 'Неверный PIN-код',
+  pinMismatchError: 'Коды не совпали, попробуйте снова',
+  pinLockoutError: (seconds) => `Слишком много попыток. Подождите ${seconds} с.`,
+  pinUnlockPasskey: 'Войти по отпечатку',
+  pinLogoutButton: 'Выйти из аккаунта',
+  pinBackspaceAria: 'Стереть цифру',
+  settingsAccountSection: 'Аккаунт',
+  settingsOwnerBadge: 'Владелец',
+  settingsUserBadge: 'Участник',
+  settingsLockNow: 'Заблокировать',
+  settingsLogout: 'Выйти',
+  settingsLogoutOfflineWarn: (count) =>
+    `Есть неотправленные офлайн-действия (${count}). При выходе они удалятся с устройства.`,
+  settingsLogoutConfirm: 'Все равно выйти',
+  settingsCancel: 'Отмена',
+  settingsSecuritySection: 'Безопасность и вход',
+  settingsPinLabel: 'Локальный PIN-код',
+  settingsPinOn: 'Включен на этом устройстве',
+  settingsPinOff: 'Выключен',
+  settingsPinEnable: 'Включить',
+  settingsPinChange: 'Сменить',
+  settingsPinDisable: 'Отключить',
+  settingsPinSave: 'Сохранить PIN',
+  settingsPinSavedToast: 'Локальный PIN-код сохранен',
+  settingsPinDisabledToast: 'Локальный PIN-код отключен',
+  settingsPasskeysTitle: 'Отпечаток / Passkey',
+  settingsPasskeyAdd: 'Подключить',
+  settingsPasskeyEmpty: 'Нет подключенных устройств',
+  settingsPasskeyAddedToast: 'Passkey подключен',
+  settingsPasskeyDeletedToast: 'Passkey удален',
+  settingsInvitesTitle: 'Пригласить человека',
+  settingsInviteLabelPlaceholder: 'Кому (например, Друг)',
+  settingsInviteCreate: 'Создать приглашение',
+  settingsInviteCopyLink: 'Скопировать ссылку',
+  settingsInviteCopied: 'Скопировано',
+  settingsInviteEmpty: 'Активных приглашений пока нет',
+  settingsInviteUses: (used, max) => `Использовано ${used} из ${max}`,
+  settingsTokensTitle: 'Ключ для CLI / AI',
+  settingsTokenLabelPlaceholder: 'Название ключа (ПК, AI-сверка)',
+  settingsTokenCreate: 'Создать ключ',
+  settingsTokenOnceHint: 'Сохраните ключ сейчас - повторно он не показывается.',
+  settingsTokenCopy: 'Скопировать ключ',
+  settingsTokenEmpty: 'Ключей пока нет',
+  offlineBadge: 'Офлайн',
+  offlinePendingCount: (n) => `${n} не отправлено`,
+  offlineSyncing: 'Синхронизация...',
+  offlineSyncNow: 'Отправить',
+  offlineSavedLocallyToast: 'Сохранено локально, отправится при сети',
+  offlineSyncedToast: (n) => `Синхронизировано действий: ${n}`,
+  authTelegramButton: 'Войти через Telegram',
+  authTelegramUnavailableToast: 'Telegram-бот пока не настроен',
+  settingsTelegramTitle: 'Telegram',
+  settingsTelegramUnlinked: 'Не привязан',
+  settingsTelegramBotPending: 'Бот еще не подключен',
+  settingsTelegramLink: 'Привязать Telegram',
+  settingsTelegramUnlink: 'Отвязать',
+  settingsTelegramNotifications: 'Уведомления в Telegram (скоро)',
+  settingsTelegramLinkedToast: 'Telegram привязан',
+  settingsTelegramUnlinkedToast: 'Telegram отвязан',
+  settingsTelegramNotifOnToast: 'Уведомления в Telegram включены',
+  settingsTelegramNotifOffToast: 'Уведомления в Telegram выключены',
+  toastDismissAria: 'Скрыть уведомление',
+  clientsSectionTitle: 'Клиенты',
+  clientsAddBtn: 'Добавить',
+  clientsPickFromBookBtn: 'Из книги',
+  clientsNamePlaceholder: 'Имя или компания',
+  clientsPhonePlaceholder: 'Телефон (+7 999 000-00-00)',
+  clientsTelegramPlaceholder: 'Telegram (@username)',
+  clientsNotePlaceholder: 'Короткая заметка',
+  clientsSaveBtn: 'Сохранить клиента',
+  clientsEmptyHint: 'Добавьте клиентов для звонка и напоминаний в 1 тап',
+  clientsQuickNewChip: 'Новый клиент',
+  clientsLinkedLabel: 'Клиент',
+  clientsUnlinkChip: 'Без клиента',
+  clientsSavedToast: (name) => `Клиент "${name}" сохранен`,
+  clientsDeletedToast: (name) => `Клиент "${name}" удален`,
+  clientsNameRequiredError: 'Укажите имя клиента',
+  clientCallAction: 'Позвонить',
+  clientTelegramAction: 'Telegram',
+  clientRemindAction: 'Напомнить',
+  clientRemindCopiedToast: 'Текст напоминания скопирован',
+  clientRemindTemplate: (name, amountText) =>
+    name
+      ? `Привет, ${name}! Напоминаю про оплату ${amountText}. Удобно перевести сегодня?`
+      : `Привет! Напоминаю про оплату ${amountText}. Удобно перевести сегодня?`,
+  contactDisclaimerTitle: 'Выбор контакта',
+  contactDisclaimerText:
+    'Доступ нужен только чтобы выбрать имя и номер одного клиента; вся телефонная книга на сервер не отправляется.',
+  contactDisclaimerAndroidNote:
+    'Откроется системный выбор Android для одного контакта без доступа к остальным номерам.',
+  contactDisclaimerWebNote:
+    'В браузере контакты вводятся вручную - номер и Telegram сохраняются только в вашем аккаунте.',
+  contactDisclaimerConfirmBtn: 'Выбрать контакт',
+  contactDisclaimerManualBtn: 'Ввести вручную',
+  contactPickedToast: (name) => `Контакт "${name}" подставлен`,
+  settingsAiImportTitle: 'Импорт из банка через ИИ',
+  settingsAiImportSubtitle:
+    'Сбер, Т-Банк, Альфа, ВТБ, Ozon и др. (CSV/JSON или открытая вкладка) по протоколу Proposal / Confirm / Undo. Логины, пароли и коды в чат не передаются.',
+  settingsAiImportCopyPrompt: 'Скопировать промпт для ИИ',
+  settingsAiImportPromptCopied: 'Промпт для ИИ-импорта скопирован',
+  settingsPlanOwner: 'Owner',
+  settingsPlanPro: 'Pro',
+  settingsPlanProBeta: 'Pro (Beta)',
+  settingsPlanSelfHosted: 'Self-hosted',
+  settingsPlanFree: 'Free',
+  settingsLicenseRedeemTitle: 'Активация ключа Pro',
+  settingsLicensePlaceholder: 'XXXX-XXXX-XXXX',
+  settingsLicenseRedeemBtn: 'Активировать',
+  settingsLicenseRedeemedToast: 'Доступ Pro активирован',
+  settingsLicenseOwnerTitle: 'Ключи Pro (подарки и тестеры)',
+  settingsLicenseCreate30d: 'Pro 30 дн.',
+  settingsLicenseCreateLifetime: 'Pro навсегда',
+  settingsLicenseCreatedToast: 'Ключ Pro создан',
+  settingsLicenseCopyCode: 'Скопировать ключ',
+  settingsLicenseEmpty: 'Активных ключей пока нет',
+  settingsTelemetryTitle: 'Приватность и статистика',
+  settingsTelemetryLabel: 'Анонимная статистика',
+  settingsTelemetryHint: 'Только счетчики версий и экранов - без IP, сумм и имен',
+  settingsOwnerMetricsTitle: 'Сводка владельца',
+  settingsOwnerMetricsUsers: 'Аккаунты',
+  settingsOwnerMetricsPro: 'Pro',
+  settingsOwnerMetricsToday: 'Сегодня',
+  settingsOwnerMetrics7d: 'За 7 дней',
+  updateAvailableLabel: (version) => `Доступна версия ${version}`,
+  updateDownloadBtn: 'Скачать APK',
+  updateCheckBtn: 'Проверить обновления',
+  updateUpToDateToast: 'Установлена актуальная версия'
+};
+
+const HYBRID_DICT: CopyDictionary = {
+  ...RU_BASE,
+  expensesTitle: 'EXPENSES',
+  waitingTitle: 'WAITING FOR PAYMENT',
+  addIncomeCta: 'Income'
+};
+
+const EN_DICT: CopyDictionary = {
+  locale: 'en-US',
+  months: EN_MONTHS,
+  monthsShort: EN_MONTHS_SHORT,
+  monthsGrid: EN_MONTHS_SHORT,
+  prevYearAria: 'Previous year',
+  nextYearAria: 'Next year',
+  expectedMorePrefix: 'Expected',
+  allPaidUp: 'No pending payouts',
+  expensesTitle: 'EXPENSES',
+  afterExpensesLabel: 'After expenses:',
+  expensesEmptySubtitle: 'No bills yet',
+  expensesAllPaidSubtitle: 'All paid',
+  waitingTitle: 'WAITING FOR PAYMENT',
+  recordsCount: (n) => (n === 1 ? '1 item' : `${n} items`),
+  markReceived: 'Received',
+  partialAction: 'Partial payment',
+  waitingEmpty: 'All payouts settled',
+  waitingEmptyHint: 'Pending shifts and personal debts appear here across all months',
+  sincePrefix: 'since',
+  expectedByPrefix: 'by',
+  dueTodayLabel: 'check today',
+  duePassedLabel: 'time to check',
+  navHome: 'Home',
+  navHistory: 'History',
+  navCalendar: 'Calendar',
+  navSettings: 'Settings',
+  addIncomeCta: 'Income',
+  historyTitle: 'Monthly history',
+  historyEmpty: 'No received income in this month yet',
+  historySearchPlaceholder: 'Search by amount, person...',
+  historySearchClearAria: 'Clear search',
+  historySearchEmpty: 'No matching entries',
+  historyFilteredCount: (shown, total) => `${shown} of ${total}`,
+  settingsTitle: 'Settings',
+  themeLabel: 'Theme',
+  themeAura: 'Aura Dark',
+  themeSwiss: 'Warm Swiss Dark',
+  languageLabel: 'Language',
+  langHybrid: 'EN / RU',
+  langRu: 'Russian',
+  langEn: 'English',
+  animationLabel: 'Hero motion (React Bits)',
+  animWaves: 'Waves',
+  animAurora: 'Aurora',
+  animSilk: 'Silk',
+  animOff: 'Off',
+  expensesSheetTitle: 'Expenses & subscriptions',
+  expensesPaidCount: (paid, total) => `${paid} of ${total} paid`,
+  billingDayLabel: (day) => `Day ${day}`,
+  expenseAddToggle: 'Add expense',
+  expenseNameLabel: 'Name',
+  expenseNamePlaceholder: 'Internet, hosting, subscription',
+  expenseAmountLabel: 'Amount, ₽',
+  expenseDayLabel: 'Billing day',
+  expenseAddSubmit: 'Add',
+  expenseEditAria: (name) => `Edit expense ${name}`,
+  expenseEditSubmit: 'Save',
+  expenseUpdatedToast: (name) => `Expense "${name}" updated`,
+  expenseDeleteAria: (name) => `Delete expense ${name}`,
+  expenseDeletedToast: (name) => `Expense "${name}" removed`,
+  expenseAddedToast: (name) => `Expense "${name}" added`,
+  calendarTitle: 'Select month',
+  backToCurrentMonth: 'Current month',
+  addTitle: 'New entry',
+  statusPending: 'Pending',
+  statusReceived: 'Received',
+  modeAmount: 'Amount',
+  modeHourly: 'Hourly',
+  amountLabel: 'Amount',
+  amountPlaceholder: '0',
+  hoursLabel: 'Hours',
+  rateLabel: 'Rate, ₽/h',
+  sourceLabel: 'Source',
+  sourcePresets: ['Salary', 'Side gig', 'Debt', 'Other'] as const,
+  sourceOtherLabel: 'Other',
+  customSourcePlaceholder: 'Custom source (Freelance, Bonus...)',
+  quickAddMoreDetails: 'More details',
+  quickAddLessDetails: 'Hide details',
+  quickAddAmountAria: 'Amount in rubles',
+  senderLabel: 'Sender',
+  senderPlaceholder: 'Person or company',
+  dateLabel: 'Entry date',
+  receivedDateLabel: 'Received date',
+  expectedDateLabel: 'Expected by',
+  chipNoDueDate: 'No date',
+  chipTomorrow: 'Tomorrow',
+  chipFriday: 'Friday',
+  chipWeekEnd: 'Weekend',
+  chipPickDate: 'Pick date',
+  noteLabel: 'Note',
+  notePlaceholder: 'Short note',
+  saveEntry: 'Save entry',
+  undoLabel: 'Undo',
+  receivedToast: (source, amountText) => `${source}: ${amountText} recorded`,
+  addedToast: (source, amountText) => `${source}: ${amountText} saved`,
+  partialTitle: 'Partial payment',
+  partialHeaderPrefix: 'Payment',
+  partialRemaining: 'Remaining',
+  partialFullChip: 'Full balance',
+  partialConfirm: 'Apply',
+  entryTabPay: 'Payment',
+  entryTabEdit: 'Edit',
+  entryEditTitle: 'Entry',
+  entryPaidProgress: (paidText, totalText) => `Paid ${paidText} of ${totalText}`,
+  entryRemainingOf: (totalText) => `of ${totalText}`,
+  entrySaveChanges: 'Save',
+  entryDeleteBtn: 'Delete',
+  entryReopenBtn: 'Back to pending',
+  entryUpdatedToast: 'Entry updated',
+  entryDeletedToast: (label) => `${label}: removed`,
+  entryReopenedToast: (label) => `${label}: moved back to pending`,
+  entryAmountBelowPaidError: (paidText) => `Amount must exceed ${paidText} already paid`,
+  historyEditHintAria: (source) => `Open entry ${source}`,
+  closeLabel: 'Close',
+  prevMonthAria: 'Previous month',
+  nextMonthAria: 'Next month',
+  openCalendarAria: 'Open month picker',
+  openSettingsAria: 'Open settings',
+  loadError: 'Could not reach the API server.',
+  retryLabel: 'Retry',
+  authSubtitle: 'Income and payout tracker',
+  authOwnerSetupTitle: 'Owner setup',
+  authRegisterTitle: 'Create account',
+  authLoginTitle: 'Sign in',
+  authTabLogin: 'Sign in',
+  authTabRegister: 'Create account',
+  authUsernameLabel: 'Username',
+  authUsernamePlaceholder: 'Username',
+  authPasswordLabel: 'Password',
+  authPasswordPlaceholder: 'Password (8+ characters)',
+  authPasswordLoginPlaceholder: 'Password',
+  authInviteLabel: 'Invite code',
+  authInvitePlaceholder: 'Invite code',
+  authHaveInviteLink: 'Have an invite code?',
+  authPasswordManagerHint: 'Works with Samsung Pass, Google, Apple & Bitwarden',
+  authErrorUsernameRequired: 'Enter username',
+  authErrorUsernameInvalid: 'Username: 3-32 chars (letters, digits, ., _, -)',
+  authErrorPasswordRequired: 'Enter password',
+  authErrorPasswordShort: 'Password must be 8+ characters',
+  authErrorInviteRequired: 'Enter invite code',
+  authLoginSubmit: 'Sign in',
+  authRegisterSubmit: 'Create account',
+  authOwnerSubmit: 'Create account',
+  authPasskeyButton: 'Sign in with Passkey / Biometrics',
+  authClosedHint: 'New registrations are currently disabled.',
+  authSwitchToLoginPrefix: 'Already have an account?',
+  authSwitchToLoginAction: 'Sign in',
+  authSwitchToRegisterPrefix: 'No account yet?',
+  authSwitchToRegisterAction: 'Create account',
+  validationAmountPositive: 'Enter an amount above 0',
+  validationExpenseFields: 'Fill in name, amount, and day (1-31)',
+  validationPinFourDigits: 'Enter exactly 4 digits',
+  settingsHapticsLabel: 'Haptics',
+  hapticsOff: 'Off',
+  hapticsSoft: 'Soft',
+  hapticsStrong: 'Strong',
+  settingsNotificationsTitle: 'Notifications',
+  notifChannelLabel: 'Reminder channel',
+  notifChannelApp: 'App',
+  notifChannelTelegram: 'Telegram',
+  notifChannelBoth: 'Both',
+  notifChannelOff: 'Off',
+  notifTimeLabel: 'Reminder time',
+  notifDebtorsLabel: 'Debtors & payouts',
+  notifExpensesLabel: 'EXPENSES due dates',
+  notifTestButton: 'Test notification',
+  notifTestTitle: 'IncomeCheck - Test',
+  notifTestBody: 'Payout and expense reminders are active',
+  notifTestScheduledToast: 'Test notification sent',
+  notifTestWebPreviewToast: 'Notification preview (system push arrives in APK)',
+  notifPermissionDeniedToast: 'System notification permission denied',
+  notifPermissionDeniedHint: 'Allow notifications in Android system settings',
+  notifTelegramBotPendingHint: 'Telegram bot is not connected on the server yet',
+  notifTelegramNotLinkedHint: 'Link Telegram above to receive bot reminders',
+  pinEnterTitle: 'Enter PIN',
+  pinSetupTitle: 'Choose a 4-digit PIN',
+  pinConfirmTitle: 'Confirm 4-digit PIN',
+  pinWrongError: 'Incorrect PIN',
+  pinMismatchError: 'PINs did not match, try again',
+  pinLockoutError: (seconds) => `Too many attempts. Wait ${seconds}s.`,
+  pinUnlockPasskey: 'Unlock with Passkey',
+  pinLogoutButton: 'Sign out',
+  pinBackspaceAria: 'Delete digit',
+  settingsAccountSection: 'Account',
+  settingsOwnerBadge: 'Owner',
+  settingsUserBadge: 'Member',
+  settingsLockNow: 'Lock now',
+  settingsLogout: 'Sign out',
+  settingsLogoutOfflineWarn: (count) =>
+    `You have ${count} unsent offline changes. Signing out will discard them on this device.`,
+  settingsLogoutConfirm: 'Sign out anyway',
+  settingsCancel: 'Cancel',
+  settingsSecuritySection: 'Security & Sign-in',
+  settingsPinLabel: 'Local 4-digit PIN',
+  settingsPinOn: 'Enabled on this device',
+  settingsPinOff: 'Off',
+  settingsPinEnable: 'Enable PIN',
+  settingsPinChange: 'Change PIN',
+  settingsPinDisable: 'Disable',
+  settingsPinSave: 'Save PIN',
+  settingsPinSavedToast: 'Local PIN saved',
+  settingsPinDisabledToast: 'Local PIN disabled',
+  settingsPasskeysTitle: 'Passkey / Biometrics',
+  settingsPasskeyAdd: 'Add this device',
+  settingsPasskeyEmpty: 'No passkeys linked yet',
+  settingsPasskeyAddedToast: 'Passkey linked',
+  settingsPasskeyDeletedToast: 'Passkey removed',
+  settingsInvitesTitle: 'Invite people',
+  settingsInviteLabelPlaceholder: 'Label (e.g. Friend)',
+  settingsInviteCreate: 'Create invite',
+  settingsInviteCopyLink: 'Copy invite link',
+  settingsInviteCopied: 'Copied',
+  settingsInviteEmpty: 'No active invites yet',
+  settingsInviteUses: (used, max) => `Used ${used} of ${max}`,
+  settingsTokensTitle: 'CLI / AI API Key',
+  settingsTokenLabelPlaceholder: 'Key label (Desktop CLI)',
+  settingsTokenCreate: 'Generate key',
+  settingsTokenOnceHint: 'Copy this key now - it will not be shown again.',
+  settingsTokenCopy: 'Copy key',
+  settingsTokenEmpty: 'No active API keys',
+  offlineBadge: 'Offline',
+  offlinePendingCount: (n) => `${n} unsent`,
+  offlineSyncing: 'Syncing...',
+  offlineSyncNow: 'Sync now',
+  offlineSavedLocallyToast: 'Saved locally, will sync when online',
+  offlineSyncedToast: (n) => `Synced ${n} offline changes`,
+  authTelegramButton: 'Sign in with Telegram',
+  authTelegramUnavailableToast: 'Telegram bot is not configured yet',
+  settingsTelegramTitle: 'Telegram',
+  settingsTelegramUnlinked: 'Not linked',
+  settingsTelegramBotPending: 'Bot is not connected yet',
+  settingsTelegramLink: 'Link Telegram',
+  settingsTelegramUnlink: 'Unlink',
+  settingsTelegramNotifications: 'Telegram reminders (soon)',
+  settingsTelegramLinkedToast: 'Telegram linked',
+  settingsTelegramUnlinkedToast: 'Telegram unlinked',
+  settingsTelegramNotifOnToast: 'Telegram reminders enabled',
+  settingsTelegramNotifOffToast: 'Telegram reminders paused',
+  toastDismissAria: 'Dismiss notification',
+  clientsSectionTitle: 'Clients',
+  clientsAddBtn: 'Add',
+  clientsPickFromBookBtn: 'From contacts',
+  clientsNamePlaceholder: 'Name or company',
+  clientsPhonePlaceholder: 'Phone (+1 555 010-0000)',
+  clientsTelegramPlaceholder: 'Telegram (@username)',
+  clientsNotePlaceholder: 'Short note',
+  clientsSaveBtn: 'Save client',
+  clientsEmptyHint: 'Save client contacts for 1-tap calls and polite reminders',
+  clientsQuickNewChip: 'New client',
+  clientsLinkedLabel: 'Client',
+  clientsUnlinkChip: 'No client',
+  clientsSavedToast: (name) => `Client "${name}" saved`,
+  clientsDeletedToast: (name) => `Client "${name}" deleted`,
+  clientsNameRequiredError: 'Enter client name',
+  clientCallAction: 'Call',
+  clientTelegramAction: 'Telegram',
+  clientRemindAction: 'Remind',
+  clientRemindCopiedToast: 'Reminder message copied',
+  clientRemindTemplate: (name, amountText) =>
+    name
+      ? `Hi ${name}! Friendly reminder about the ${amountText} payment whenever convenient today.`
+      : `Hi! Friendly reminder about the ${amountText} payment whenever convenient today.`,
+  contactDisclaimerTitle: 'Pick a contact',
+  contactDisclaimerText:
+    'Access is only needed to pick one client name and phone number; your address book is never uploaded to the server.',
+  contactDisclaimerAndroidNote:
+    'Android will open the system single-contact picker without granting broad contacts access.',
+  contactDisclaimerWebNote:
+    'In the browser, enter client details manually - phone and Telegram stay private in your account.',
+  contactDisclaimerConfirmBtn: 'Choose contact',
+  contactDisclaimerManualBtn: 'Enter manually',
+  contactPickedToast: (name) => `Loaded contact "${name}"`,
+  settingsAiImportTitle: 'Import from bank with AI',
+  settingsAiImportSubtitle:
+    'Works with any bank statement (CSV/TSV/JSON or open tab) using Proposal / Confirm / Undo. Never share logins, passwords, or SMS codes in chat.',
+  settingsAiImportCopyPrompt: 'Copy AI import prompt',
+  settingsAiImportPromptCopied: 'AI import prompt copied',
+  settingsPlanOwner: 'Owner',
+  settingsPlanPro: 'Pro',
+  settingsPlanProBeta: 'Pro (Beta)',
+  settingsPlanSelfHosted: 'Self-hosted',
+  settingsPlanFree: 'Free',
+  settingsLicenseRedeemTitle: 'Activate Pro key',
+  settingsLicensePlaceholder: 'XXXX-XXXX-XXXX',
+  settingsLicenseRedeemBtn: 'Activate',
+  settingsLicenseRedeemedToast: 'Pro access activated',
+  settingsLicenseOwnerTitle: 'Pro license keys (gifts & testers)',
+  settingsLicenseCreate30d: 'Pro 30d',
+  settingsLicenseCreateLifetime: 'Pro lifetime',
+  settingsLicenseCreatedToast: 'Pro license key created',
+  settingsLicenseCopyCode: 'Copy key',
+  settingsLicenseEmpty: 'No active license keys yet',
+  settingsTelemetryTitle: 'Privacy & metrics',
+  settingsTelemetryLabel: 'Anonymous usage counters',
+  settingsTelemetryHint: 'Only app versions and event counts - zero IP, amounts, or names',
+  settingsOwnerMetricsTitle: 'Owner metrics',
+  settingsOwnerMetricsUsers: 'Accounts',
+  settingsOwnerMetricsPro: 'Pro',
+  settingsOwnerMetricsToday: 'Today',
+  settingsOwnerMetrics7d: 'Last 7d',
+  updateAvailableLabel: (version) => `Version ${version} available`,
+  updateDownloadBtn: 'Download APK',
+  updateCheckBtn: 'Check for updates',
+  updateUpToDateToast: 'You are on the latest version'
+};
+
+export const DICTIONARIES: Record<LangMode, CopyDictionary> = {
+  hybrid: HYBRID_DICT,
+  ru: RU_BASE,
+  en: EN_DICT
+};

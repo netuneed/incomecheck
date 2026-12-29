@@ -1,0 +1,375 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { Drawer } from 'vaul';
+import type { CopyDictionary } from '../i18n/dictionary';
+import type { CreateExpenseInput, ExpenseItem, ThemeId, UpdateExpenseInput } from '../types/finance';
+import { formatBillingDayShort, formatRubles } from '../lib/format';
+import { haptic } from '../lib/nativeBridge';
+import { AuraRipple } from './AuraRipple';
+import { ClickSpark } from './ClickSpark';
+import { DotMatrixText } from './DotMatrixText';
+
+const TACTILE_SPRING = { type: 'spring' as const, stiffness: 460, damping: 24 };
+
+interface ExpensesSheetProps {
+  open: boolean;
+  month: string;
+  theme: ThemeId;
+  expenses: ExpenseItem[];
+  expensesTotal: number;
+  busyExpenseId: string | null;
+  keyboardOpen: boolean;
+  dict: CopyDictionary;
+  onToggleExpense: (expenseId: string) => void;
+  onCreateExpense: (input: CreateExpenseInput) => Promise<void>;
+  onUpdateExpense: (expenseId: string, input: UpdateExpenseInput) => Promise<void>;
+  onDeleteExpense: (expense: ExpenseItem) => Promise<void>;
+  onClose: () => void;
+}
+
+function isPersistentNavTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && Boolean(target.closest('.persistent-bottom-nav'));
+}
+
+export function ExpensesSheet({
+  open,
+  month,
+  theme,
+  expenses,
+  expensesTotal,
+  busyExpenseId,
+  keyboardOpen,
+  dict,
+  onToggleExpense,
+  onCreateExpense,
+  onUpdateExpense,
+  onDeleteExpense,
+  onClose
+}: ExpensesSheetProps) {
+  const [formMode, setFormMode] = useState<'closed' | 'add' | 'edit'>('closed');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [amountStr, setAmountStr] = useState('');
+  const [dayStr, setDayStr] = useState('15');
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const scrollBodyRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setFormMode('closed');
+      setEditingId(null);
+      setFormError(null);
+    }
+  }, [open]);
+
+  const paidCount = expenses.filter((item) => item.paid).length;
+  const parsedAmount = Number(amountStr.replace(/\s+/g, '').replace(',', '.')) || 0;
+  const parsedDay = Math.floor(Number(dayStr) || 0);
+  const canSubmit = name.trim().length > 0 && parsedAmount > 0 && parsedDay >= 1 && parsedDay <= 31;
+
+  const openAddForm = () => {
+    haptic('tap');
+    setEditingId(null);
+    setName('');
+    setAmountStr('');
+    setDayStr('15');
+    setFormError(null);
+    setFormMode('add');
+    scrollBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openEditForm = (item: ExpenseItem) => {
+    haptic('tap');
+    setEditingId(item.id);
+    setName(item.name);
+    setAmountStr(String(item.amount));
+    setDayStr(String(item.billingDay));
+    setFormError(null);
+    setFormMode('edit');
+    scrollBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const closeForm = () => {
+    haptic('tap');
+    setFormMode('closed');
+    setEditingId(null);
+    setFormError(null);
+  };
+
+  const handleFormSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!canSubmit) {
+      haptic('error');
+      setFormError(dict.validationExpenseFields);
+      return;
+    }
+    setSubmitting(true);
+    setFormError(null);
+    try {
+      if (formMode === 'edit' && editingId) {
+        await onUpdateExpense(editingId, {
+          name: name.trim(),
+          amount: parsedAmount,
+          billingDay: parsedDay
+        });
+      } else {
+        await onCreateExpense({
+          name: name.trim(),
+          amount: parsedAmount,
+          billingDay: parsedDay
+        });
+      }
+      setName('');
+      setAmountStr('');
+      setDayStr('15');
+      setEditingId(null);
+      setFormMode('closed');
+    } catch (err) {
+      haptic('error');
+      setFormError(err instanceof Error ? err.message : 'Ошибка сохранения');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const isFormOpen = formMode !== 'closed';
+  const totalLabel = formatRubles(expensesTotal);
+
+  return (
+    <Drawer.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      shouldScaleBackground
+    >
+      <Drawer.Portal>
+        <Drawer.Overlay className="vaul-overlay" />
+        <Drawer.Content
+          className={`vaul-content is-expenses-sheet${keyboardOpen ? ' is-keyboard-open' : ''}`}
+          onPointerDownOutside={(e) => {
+            if (isPersistentNavTarget(e.target)) e.preventDefault();
+          }}
+          onInteractOutside={(e) => {
+            if (isPersistentNavTarget(e.target)) e.preventDefault();
+          }}
+        >
+          <div className="expenses-sheet-hero">
+            <div className="vaul-handle-bar is-on-aura" aria-hidden="true" />
+            <button
+              type="button"
+              className="sheet-close-btn expenses-sheet-close"
+              onClick={onClose}
+              aria-label={dict.closeLabel}
+            >
+              <X size={18} strokeWidth={2.1} aria-hidden="true" />
+            </button>
+
+            <div className="expenses-hero-copy">
+              <Drawer.Title className="expenses-hero-label">{dict.expensesTitle}</Drawer.Title>
+              <Drawer.Description className="expenses-hero-paid">
+                {dict.expensesPaidCount(paidCount, expenses.length)}
+              </Drawer.Description>
+              <div className="expenses-hero-total tabular">
+                {theme === 'aura' ? (
+                  <DotMatrixText text={totalLabel} className="sheet-dot-amount" />
+                ) : (
+                  <span className="sheet-swiss-amount">{totalLabel}</span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div ref={scrollBodyRef} className="sheet-scroll-body expenses-sheet-body">
+            <AnimatePresence initial={false}>
+              {isFormOpen ? (
+                <motion.form
+                  key={`expense-form-${formMode}-${editingId ?? 'new'}`}
+                  className="expense-add-form"
+                  noValidate
+                  onSubmit={handleFormSubmit}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+                >
+                  <label className="field-group">
+                    <span className="field-label">{dict.expenseNameLabel}</span>
+                    <input
+                      type="text"
+                      className="text-input"
+                      placeholder={dict.expenseNamePlaceholder}
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      autoFocus
+                    />
+                  </label>
+
+                  <div className="two-col-grid">
+                    <label className="field-group">
+                      <span className="field-label">{dict.expenseAmountLabel}</span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        className="text-input tabular"
+                        placeholder="990"
+                        value={amountStr}
+                        onChange={(e) => setAmountStr(e.target.value)}
+                      />
+                    </label>
+                    <label className="field-group">
+                      <span className="field-label">{dict.expenseDayLabel}</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={31}
+                        className="text-input tabular"
+                        value={dayStr}
+                        onChange={(e) => setDayStr(e.target.value)}
+                      />
+                    </label>
+                  </div>
+
+                  <div className="form-error-slot" role="alert" aria-live="polite">
+                    {formError ? <p className="form-error">{formError}</p> : null}
+                  </div>
+
+                  <div className="two-col-grid">
+                    <motion.button
+                      type="button"
+                      className="secondary-action-btn"
+                      onClick={closeForm}
+                      whileTap={{ scale: 0.965 }}
+                      transition={TACTILE_SPRING}
+                    >
+                      <AuraRipple tone="ghost" />
+                      {dict.closeLabel}
+                    </motion.button>
+                    <ClickSpark
+                      sparkColor="#8AB99E"
+                      secondaryColor="#E6D7A8"
+                      sparkCount={10}
+                      sparkRadius={44}
+                      sparkSize={12}
+                      duration={480}
+                      className="full-width-spark"
+                    >
+                      <motion.button
+                        type="submit"
+                        className="primary-submit-btn"
+                        disabled={!canSubmit || submitting}
+                        onPointerDown={() => haptic('tap')}
+                        whileTap={{ scale: 0.965 }}
+                        transition={TACTILE_SPRING}
+                      >
+                        <AuraRipple tone="cta" />
+                        {formMode === 'edit' ? dict.expenseEditSubmit : dict.expenseAddSubmit}
+                      </motion.button>
+                    </ClickSpark>
+                  </div>
+                </motion.form>
+              ) : null}
+            </AnimatePresence>
+
+            <div className="expense-check-list is-spotify-flat">
+              <AnimatePresence initial={false} mode="popLayout">
+                {expenses.map((item) => {
+                  const isBusy = busyExpenseId === item.id;
+                  const isEditing = formMode === 'edit' && editingId === item.id;
+                  return (
+                    <motion.div
+                      key={item.id}
+                      layout
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, x: 24, scale: 0.96 }}
+                      transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
+                      className={
+                        item.paid
+                          ? isEditing
+                            ? 'expense-item-shell is-paid is-editing'
+                            : 'expense-item-shell is-paid'
+                          : isEditing
+                            ? 'expense-item-shell is-editing'
+                            : 'expense-item-shell'
+                      }
+                    >
+                      <button
+                        type="button"
+                        className="expense-check-toggle"
+                        disabled={isBusy}
+                        onClick={() => {
+                          haptic(item.paid ? 'tap' : 'confirm');
+                          onToggleExpense(item.id);
+                        }}
+                        aria-pressed={item.paid}
+                      >
+                        <span className="expense-check-left">
+                          <span className="check-circle" aria-hidden="true">
+                            <Check size={14} strokeWidth={3} />
+                          </span>
+                          <span className="expense-text-stack">
+                            <span className="expense-check-name">{item.name}</span>
+                            <span className="expense-check-day">
+                              {formatBillingDayShort(item.billingDay, month, dict)}
+                            </span>
+                          </span>
+                        </span>
+                        <span className="expense-check-amount tabular">
+                          {formatRubles(item.amount)}
+                        </span>
+                      </button>
+
+                      <div className="expense-row-actions">
+                        <button
+                          type="button"
+                          className="expense-edit-btn"
+                          disabled={isBusy}
+                          onClick={() => openEditForm(item)}
+                          aria-label={dict.expenseEditAria(item.name)}
+                        >
+                          <Pencil size={15} strokeWidth={1.9} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          className="expense-delete-btn"
+                          disabled={isBusy}
+                          onClick={() => {
+                            haptic('delete');
+                            void onDeleteExpense(item);
+                          }}
+                          aria-label={dict.expenseDeleteAria(item.name)}
+                        >
+                          <Trash2 size={15} strokeWidth={1.9} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </motion.div>
+                  );
+                })}
+              </AnimatePresence>
+            </div>
+          </div>
+
+          {!isFormOpen ? (
+            <div className="sheet-footer-fixed">
+              <motion.button
+                key="add-expense-trigger"
+                type="button"
+                className="sheet-cta-btn is-expenses-add"
+                onClick={openAddForm}
+                whileTap={{ scale: 0.965 }}
+                transition={TACTILE_SPRING}
+              >
+                <AuraRipple tone="ghost" />
+                <Plus size={18} strokeWidth={2.2} aria-hidden="true" />
+                <span>{dict.expenseAddToggle}</span>
+              </motion.button>
+            </div>
+          ) : null}
+        </Drawer.Content>
+      </Drawer.Portal>
+    </Drawer.Root>
+  );
+}

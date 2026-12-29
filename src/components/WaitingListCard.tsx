@@ -1,0 +1,204 @@
+import { useState, type PointerEvent } from 'react';
+import NumberFlow from '@number-flow/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import type { CopyDictionary } from '../i18n/dictionary';
+import type { EntryItem } from '../types/finance';
+import { formatRubles, formatShortDate } from '../lib/format';
+import { haptic } from '../lib/nativeBridge';
+import { AuraRipple } from './AuraRipple';
+import { ClickSpark } from './ClickSpark';
+
+interface WaitingListCardProps {
+  entries: EntryItem[];
+  pendingTotal: number;
+  today: string;
+  busyEntryId: string | null;
+  dict: CopyDictionary;
+  onMarkReceived: (entry: EntryItem) => void;
+  onOpenPartial: (entry: EntryItem) => void;
+  onWavePulse?: (relX: number) => void;
+}
+
+const TACTILE_SPRING = { type: 'spring' as const, stiffness: 460, damping: 24 };
+const ROW_LAYOUT_SPRING = { type: 'spring' as const, stiffness: 420, damping: 32 };
+
+function DotSep() {
+  return (
+    <svg className="dot-sep-svg" width="4" height="4" viewBox="0 0 4 4" aria-hidden="true">
+      <circle cx="2" cy="2" r="1.5" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function WaitingListCard({
+  entries,
+  pendingTotal,
+  today,
+  busyEntryId,
+  dict,
+  onMarkReceived,
+  onOpenPartial,
+  onWavePulse
+}: WaitingListCardProps) {
+  const prefersReduced = useReducedMotion();
+  const [pressing, setPressing] = useState(false);
+
+  const updateSpotlight = (e: PointerEvent<HTMLElement>) => {
+    const el = e.currentTarget;
+    const rect = el.getBoundingClientRect();
+    el.style.setProperty('--spot-x', `${Math.round(e.clientX - rect.left)}px`);
+    el.style.setProperty('--spot-y', `${Math.round(e.clientY - rect.top)}px`);
+  };
+
+  return (
+    <motion.section
+      className={pressing ? 'waiting-card aura-spotlight-card is-pressing' : 'waiting-card aura-spotlight-card'}
+      aria-label={dict.waitingTitle}
+      onPointerMove={updateSpotlight}
+      onPointerDown={(e) => {
+        updateSpotlight(e);
+        setPressing(true);
+      }}
+      onPointerUp={() => setPressing(false)}
+      onPointerCancel={() => setPressing(false)}
+      onPointerLeave={() => setPressing(false)}
+    >
+      <div className="waiting-header">
+        <h2 className="card-title-label">{dict.waitingTitle}</h2>
+        <div className="waiting-summary tabular">
+          <span className="waiting-summary-sum">
+            <NumberFlow
+              value={Math.round(pendingTotal)}
+              locales="ru-RU"
+              format={{ useGrouping: true, maximumFractionDigits: 0 }}
+              suffix=" ₽"
+              respectMotionPreference
+            />
+          </span>
+          <DotSep />
+          <span className="waiting-summary-count">{entries.length}</span>
+        </div>
+      </div>
+
+      {entries.length === 0 ? (
+        <div className="empty-state">
+          <p className="empty-state-title">{dict.waitingEmpty}</p>
+          <p className="empty-state-hint">{dict.waitingEmptyHint}</p>
+        </div>
+      ) : (
+        <div className="waiting-scroll" role="list">
+          <AnimatePresence initial={false}>
+            {entries.map((entry) => {
+              const useSenderAsTitle =
+                Boolean(entry.sender) &&
+                (entry.source === 'Личный долг' ||
+                  entry.source === 'Долг' ||
+                  entry.source === 'Debt' ||
+                  entry.source === 'Другое' ||
+                  entry.source === 'Other');
+              const title = useSenderAsTitle && entry.sender ? entry.sender : entry.source;
+              const dueText = entry.expectedAt
+                ? entry.expectedAt === today
+                  ? dict.dueTodayLabel
+                  : entry.expectedAt < today
+                    ? dict.duePassedLabel
+                    : `${dict.expectedByPrefix} ${formatShortDate(entry.expectedAt, dict)}`
+                : `${dict.sincePrefix} ${formatShortDate(entry.createdAt, dict)}`;
+
+              const isBusy = busyEntryId === entry.id;
+
+              return (
+                <motion.div
+                  key={entry.id}
+                  layout={prefersReduced ? false : 'position'}
+                  initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={
+                    prefersReduced
+                      ? { opacity: 0 }
+                      : {
+                          opacity: 0,
+                          x: 18,
+                          scale: 0.96,
+                          height: 0,
+                          paddingTop: 0,
+                          paddingBottom: 0,
+                          overflow: 'hidden'
+                        }
+                  }
+                  transition={{
+                    duration: 0.24,
+                    ease: [0.23, 1, 0.32, 1],
+                    layout: ROW_LAYOUT_SPRING
+                  }}
+                  role="listitem"
+                  className={entry.isDue ? 'waiting-row is-due' : 'waiting-row'}
+                >
+                  <button
+                    type="button"
+                    className="waiting-row-info-btn"
+                    onClick={() => {
+                      haptic('tap');
+                      onOpenPartial(entry);
+                    }}
+                    disabled={isBusy}
+                    aria-label={`${dict.partialAction}: ${title}`}
+                    title={dict.partialAction}
+                  >
+                    <AuraRipple tone="waiting" onPulse={onWavePulse} />
+                    <span className="waiting-row-top">
+                      <span className="waiting-row-title">{title}</span>
+                      <DotSep />
+                      <span className="waiting-row-amount tabular">
+                        {formatRubles(entry.remainingAmount)}
+                      </span>
+                    </span>
+
+                    <span className="waiting-row-meta">
+                      <span className={entry.isDue ? 'waiting-due-tag' : undefined}>{dueText}</span>
+                      {entry.paidAmount > 0 ? (
+                        <>
+                          <DotSep />
+                          <span className="tabular">
+                            {dict.entryRemainingOf(formatRubles(entry.amount))}
+                          </span>
+                        </>
+                      ) : null}
+                    </span>
+                  </button>
+
+                  <div className="waiting-row-actions">
+                    <ClickSpark
+                      sparkColor="#8AB99E"
+                      secondaryColor="#E6D7A8"
+                      sparkCount={10}
+                      sparkRadius={44}
+                      sparkSize={12}
+                      duration={480}
+                      onSpark={onWavePulse}
+                    >
+                      <motion.button
+                        type="button"
+                        className="receive-pill-btn"
+                        onClick={() => {
+                          haptic('tap');
+                          onMarkReceived(entry);
+                        }}
+                        disabled={isBusy}
+                        whileTap={prefersReduced ? undefined : { scale: 0.94 }}
+                        transition={TACTILE_SPRING}
+                      >
+                        <AuraRipple tone="receive" />
+                        <span>{dict.markReceived}</span>
+                      </motion.button>
+                    </ClickSpark>
+                  </div>
+                </motion.div>
+              );
+            })}
+          </AnimatePresence>
+        </div>
+      )}
+    </motion.section>
+  );
+}
