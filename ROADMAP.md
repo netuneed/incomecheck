@@ -75,7 +75,8 @@
 - [x] **Отдельное меню `Клиенты`**: 5-я прозрачная иконка в `BottomDock`, экран `ClientsView` (поиск, `+ Клиент`, `Из книги` через OLED-дисклеймер и `ACTION_PICK`, плоские карточки с активным долгом), OLED-шторка клиента (`Позвонить`, `Telegram`, `Напомнить`, активные и оплаченные чеки, `+ Навесить долг / чек` -> `QuickAddSheet` с клиентом), компактный переход `Клиенты -> Открыть` в Настройках
 - [x] **Обязательные требования магазинов**: удаление аккаунта и данных в Настройках (`DELETE /api/account` в одной транзакции SQLite) + публичная веб-страница `/delete-account`, публичная Политика конфиденциальности `/privacy` (152-ФЗ РФ + `Data safety`), ручной экспорт `JSON`/`CSV` (`GET /api/export`), чек-лист подготовки в `docs/RUSTORE_RELEASE.md`
 - [x] Единая версия `0.9.0` (`versionCode 9`), `51/51` тестов, `as-defender` -> `SHIP`, слепой критик -> `PASS`, подписанный `direct` APK и чистый `play` AAB, выкладка на VPS
-- [ ] `(!)` Подключить живого Telegram-бота (`@BotFather`, `/setdomain <PUBLIC_HOST>`, сохранить `TELEGRAM_BOT_TOKEN` и `TELEGRAM_BOT_USERNAME` в секретный env-файл вне Git) -> вход в 1 тап в вебе и через Custom Tab (`incomecheck://auth/telegram`) в APK + утренние напоминания
+- [x] Подключить живого Telegram-бота (`@BotFather`, `/setdomain <PUBLIC_HOST>`, `TELEGRAM_BOT_TOKEN` и `TELEGRAM_BOT_USERNAME` в секретном env-файле вне Git, `/api/auth/status` -> `telegram.enabled: true`)
+  - [ ] `(!)` Проверить вход через Telegram в 1 тап в вебе и через Custom Tab (`incomecheck://auth/telegram`) с телефона + утренние напоминания
 - [ ] Нативный отпечаток пальца Android (`BiometricPrompt` + Android Keystore / `EncryptedSharedPreferences`, работает офлайн)
 - [ ] **Публикация бесплатной беты в RuStore**: аккаунт через VK ID + Госуслуги (физлицо/самозанятый), карточка до 4000 знаков, иконка `512x512`, демо-скриншоты, ссылка `/privacy`, чистый подписанный APK (модерация до 7 дней)
 
