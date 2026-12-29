@@ -67,6 +67,7 @@ interface ClientsViewProps {
   pendingEntries: EntryItem[];
   receivedEntries: EntryItem[];
   isOnline: boolean;
+  isDesktop: boolean;
   keyboardOpen: boolean;
   dict: CopyDictionary;
   onCreateClient: (input: CreateClientInput) => Promise<ClientItem | null>;
@@ -84,6 +85,7 @@ export function ClientsView({
   pendingEntries,
   receivedEntries,
   isOnline,
+  isDesktop,
   keyboardOpen,
   dict,
   onCreateClient,
@@ -121,8 +123,8 @@ export function ClientsView({
   );
 
   useEffect(() => {
-    onSheetVisibilityChange?.(Boolean(selectedClient) || formOpen);
-  }, [selectedClient, formOpen, onSheetVisibilityChange]);
+    onSheetVisibilityChange?.((!isDesktop && Boolean(selectedClient)) || formOpen);
+  }, [isDesktop, selectedClient, formOpen, onSheetVisibilityChange]);
 
   useEffect(() => {
     return () => {
@@ -206,6 +208,18 @@ export function ClientsView({
     });
   }, [clients, clientStats, dict.locale, normalizedQuery]);
 
+  // Auto-select first visible client on desktop split-view
+  useEffect(() => {
+    if (!isDesktop) return;
+    if (filteredClients.length === 0) {
+      setSelectedClientId(null);
+      return;
+    }
+    if (!selectedClientId || !filteredClients.some((c) => c.id === selectedClientId)) {
+      setSelectedClientId(filteredClients[0].id);
+    }
+  }, [filteredClients, isDesktop, selectedClientId]);
+
   const openCreateForm = (prefill?: { name?: string; phone?: string }) => {
     haptic('tap');
     setEditingClient(null);
@@ -219,7 +233,9 @@ export function ClientsView({
 
   const openEditForm = (client: ClientItem) => {
     haptic('tap');
-    setSelectedClientId(null);
+    if (!isDesktop) {
+      setSelectedClientId(null);
+    }
     setEditingClient(client);
     setNameVal(client.name);
     setPhoneVal(client.phone ?? '');
@@ -334,8 +350,8 @@ export function ClientsView({
   const selectedTg = selectedClient ? cleanTgHandle(selectedClient.telegram) : null;
   const selectedTgHref = selectedTg ? `https://t.me/${encodeURIComponent(selectedTg)}` : null;
 
-  return (
-    <section className="clients-section" aria-label={dict.clientsSectionTitle}>
+  const clientListColumn = (
+    <div className={isDesktop ? 'desktop-split-list-col' : 'clients-mobile-col'}>
       <div className="history-hero-header">
         <h1 className="history-hero-title">{dict.clientsSectionTitle}</h1>
         <p className="history-hero-subtitle tabular">
@@ -423,12 +439,13 @@ export function ClientsView({
             const stat = clientStats.get(client.id) ?? { pendingSum: 0, pendingCount: 0 };
             const tg = cleanTgHandle(client.telegram);
             const hasContacts = Boolean(client.phone || tg);
+            const isSelected = isDesktop && selectedClient?.id === client.id;
 
             return (
               <div key={client.id} role="listitem">
                 <button
                   type="button"
-                  className="client-flat-card"
+                  className={isSelected ? 'client-flat-card is-desktop-selected' : 'client-flat-card'}
                   onClick={() => {
                     haptic('tap');
                     setSelectedClientId(client.id);
@@ -474,10 +491,295 @@ export function ClientsView({
           })}
         </div>
       )}
+    </div>
+  );
 
-      {/* Client Detail OLED Drawer */}
+  const renderClientDetailContent = (client: ClientItem, insideDrawer: boolean) => (
+    <>
+      <div className={insideDrawer ? 'client-detail-hero' : 'client-detail-hero is-desktop-pane-hero'}>
+        {insideDrawer ? <div className="vaul-handle-bar is-on-aura" aria-hidden="true" /> : null}
+        <div className="client-detail-head-row">
+          <div className="client-detail-titles">
+            {insideDrawer ? (
+              <Drawer.Title className="sheet-title">{client.name}</Drawer.Title>
+            ) : (
+              <h2 className="desktop-detail-title">{client.name}</h2>
+            )}
+            {insideDrawer ? (
+              <Drawer.Description className="client-detail-sub tabular">
+                {detailPendingEntries.length > 0 ? (
+                  <>
+                    <span className="client-detail-debt-text">
+                      {dict.clientsExpectedPrefix} {formatRubles(detailPendingSum)}
+                    </span>
+                    <DotSep />
+                    <span>{detailPendingEntries.length}</span>
+                  </>
+                ) : (
+                  <span>{dict.clientsNoActiveDebt}</span>
+                )}
+              </Drawer.Description>
+            ) : (
+              <p className="client-detail-sub tabular">
+                {detailPendingEntries.length > 0 ? (
+                  <>
+                    <span className="client-detail-debt-text">
+                      {dict.clientsExpectedPrefix} {formatRubles(detailPendingSum)}
+                    </span>
+                    <DotSep />
+                    <span>{detailPendingEntries.length}</span>
+                  </>
+                ) : (
+                  <span>{dict.clientsNoActiveDebt}</span>
+                )}
+              </p>
+            )}
+          </div>
+
+          <div className="client-detail-head-actions">
+            <button
+              type="button"
+              className="sheet-close-btn"
+              disabled={!isOnline}
+              aria-label={`${dict.clientsEditTitle}: ${client.name}`}
+              onClick={() => openEditForm(client)}
+            >
+              <Pencil size={16} strokeWidth={2} aria-hidden="true" />
+            </button>
+            {insideDrawer ? (
+              <button
+                type="button"
+                className="sheet-close-btn"
+                aria-label={dict.closeLabel}
+                onClick={() => {
+                  haptic('tap');
+                  setSelectedClientId(null);
+                }}
+              >
+                <X size={18} strokeWidth={2.1} aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        {/* Quick contact pills: Позвонить / Telegram / Напомнить */}
+        <div className="client-detail-quick-actions">
+          {selectedTelHref ? (
+            <a href={selectedTelHref} className="client-quick-pill" onClick={() => haptic('tap')}>
+              <Phone size={15} strokeWidth={2} aria-hidden="true" />
+              <span>{dict.clientCallAction}</span>
+            </a>
+          ) : null}
+
+          {selectedTgHref ? (
+            <a
+              href={selectedTgHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="client-quick-pill"
+              onClick={() => haptic('tap')}
+            >
+              <Send size={15} strokeWidth={2} aria-hidden="true" />
+              <span>{dict.clientTelegramAction}</span>
+            </a>
+          ) : null}
+
+          <button
+            type="button"
+            className="client-quick-pill"
+            onClick={() => void handleCopyReminder(client, detailPendingSum)}
+          >
+            <MessageSquareText size={15} strokeWidth={2} aria-hidden="true" />
+            <span>{dict.clientRemindAction}</span>
+          </button>
+        </div>
+      </div>
+
+      <div
+        className={
+          insideDrawer
+            ? 'sheet-scroll-body client-detail-scroll'
+            : 'sheet-scroll-body client-detail-scroll is-desktop-pane-scroll'
+        }
+      >
+        {client.phone || selectedTg || client.note ? (
+          <div className="client-info-summary">
+            {client.phone ? <span className="client-info-line tabular">{client.phone}</span> : null}
+            {selectedTg ? <span className="client-info-line">@{selectedTg}</span> : null}
+            {client.note ? <span className="client-info-note">{client.note}</span> : null}
+          </div>
+        ) : null}
+
+        {detailPendingEntries.length === 0 && detailReceivedEntries.length === 0 ? (
+          <p className="settings-empty-note">{dict.clientsNoEntriesHint}</p>
+        ) : null}
+
+        {detailPendingEntries.length > 0 ? (
+          <div className="client-entries-group">
+            <h3 className="client-entries-heading">{dict.clientsActiveDebtsTitle}</h3>
+            <div className="client-entries-list" role="list">
+              {detailPendingEntries.map((entry) => {
+                const dateText = entry.expectedAt
+                  ? `${dict.expectedByPrefix} ${formatShortDate(entry.expectedAt, dict)}`
+                  : `${dict.sincePrefix} ${formatShortDate(entry.createdAt, dict)}`;
+                const metaParts = [dateText, entry.note].filter(Boolean);
+                return (
+                  <div key={entry.id} role="listitem">
+                    <button
+                      type="button"
+                      className="history-row history-row-btn"
+                      onClick={() => {
+                        haptic('tap');
+                        if (insideDrawer) setSelectedClientId(null);
+                        onSelectEntry(entry);
+                      }}
+                    >
+                      <AuraRipple tone="ghost" />
+                      <span className="history-left">
+                        <span className="history-source">{entry.source}</span>
+                        <span className="history-meta">{metaParts.join(' / ')}</span>
+                      </span>
+                      <span className="client-entry-pending-amt tabular">
+                        {formatRubles(entry.remainingAmount)}
+                      </span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+
+        {detailReceivedEntries.length > 0 ? (
+          <div className="client-entries-group">
+            <h3 className="client-entries-heading">{dict.clientsPaidHistoryTitle}</h3>
+            <div className="client-entries-list" role="list">
+              {detailReceivedEntries.map((entry) => {
+                const dateText = formatShortDate(entry.receivedAt ?? entry.createdAt, dict);
+                const metaParts = [dateText, entry.note].filter(Boolean);
+                return (
+                  <div key={entry.id} role="listitem">
+                    <button
+                      type="button"
+                      className="history-row history-row-btn"
+                      onClick={() => {
+                        haptic('tap');
+                        if (insideDrawer) setSelectedClientId(null);
+                        onSelectEntry(entry);
+                      }}
+                    >
+                      <AuraRipple tone="ghost" />
+                      <span className="history-left">
+                        <span className="history-source">{entry.source}</span>
+                        <span className="history-meta">{metaParts.join(' / ')}</span>
+                      </span>
+                      <span className="history-amount tabular">
+                        {formatRubles(entry.amount, { signed: true })}
+                      </span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+
+        <div className="client-delete-zone">
+          {confirmDelete ? (
+            <div className="settings-inline-form">
+              <p className="settings-quiet-hint">{dict.clientsDeleteConfirmHint}</p>
+              <div className="two-col-grid">
+                <button
+                  type="button"
+                  className="secondary-action-btn"
+                  onClick={() => {
+                    haptic('tap');
+                    setConfirmDelete(false);
+                  }}
+                >
+                  {dict.settingsCancel}
+                </button>
+                <button
+                  type="button"
+                  className="danger-action-btn"
+                  disabled={!isOnline}
+                  onClick={() => void handleDeleteSelectedClient()}
+                >
+                  <Trash2 size={15} strokeWidth={2} aria-hidden="true" />
+                  <span>{dict.entryDeleteBtn}</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="settings-coral-logout-btn"
+              disabled={!isOnline}
+              onClick={() => void handleDeleteSelectedClient()}
+            >
+              <Trash2 size={15} strokeWidth={2} aria-hidden="true" />
+              <span>{dict.clientsDeleteBtn}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className={insideDrawer ? 'sheet-footer-fixed' : 'desktop-pane-footer'}>
+        <ClickSpark
+          sparkColor="#8AB99E"
+          secondaryColor="#E6D7A8"
+          sparkCount={10}
+          sparkRadius={46}
+          sparkSize={12}
+          duration={460}
+          className="full-width-spark"
+        >
+          <motion.button
+            type="button"
+            className="sheet-cta-btn is-velvet-pending-cta"
+            whileTap={prefersReduced ? undefined : { scale: 0.965 }}
+            transition={TACTILE_SPRING}
+            onClick={() => {
+              haptic('tap');
+              if (insideDrawer) setSelectedClientId(null);
+              onAddDebtForClient(client);
+            }}
+          >
+            <AuraRipple tone="cta" />
+            <Plus size={19} strokeWidth={2.3} aria-hidden="true" />
+            <span>{dict.clientsAddDebtCta}</span>
+          </motion.button>
+        </ClickSpark>
+      </div>
+    </>
+  );
+
+  return (
+    <section
+      className={isDesktop ? 'clients-section is-desktop-split' : 'clients-section'}
+      aria-label={dict.clientsSectionTitle}
+    >
+      {isDesktop ? (
+        <div className="desktop-split-layout is-clients-split">
+          {clientListColumn}
+
+          <aside className="desktop-detail-pane is-client-detail" aria-label={dict.clientsSectionTitle}>
+            {selectedClient ? (
+              renderClientDetailContent(selectedClient, false)
+            ) : (
+              <div className="desktop-detail-empty">
+                <p className="empty-state-title">{dict.desktopSelectClientHint}</p>
+              </div>
+            )}
+          </aside>
+        </div>
+      ) : (
+        clientListColumn
+      )}
+
+      {/* Client Detail OLED Drawer (mobile only) */}
       <Drawer.Root
-        open={Boolean(selectedClient)}
+        open={!isDesktop && Boolean(selectedClient)}
         onOpenChange={(next) => {
           if (!next) setSelectedClientId(null);
         }}
@@ -494,253 +796,12 @@ export function ClientsView({
               if (isPersistentNavTarget(e.target)) e.preventDefault();
             }}
           >
-            {selectedClient ? (
-              <>
-                <div className="client-detail-hero">
-                  <div className="vaul-handle-bar is-on-aura" aria-hidden="true" />
-                  <div className="client-detail-head-row">
-                    <div className="client-detail-titles">
-                      <Drawer.Title className="sheet-title">{selectedClient.name}</Drawer.Title>
-                      <Drawer.Description className="client-detail-sub tabular">
-                        {detailPendingEntries.length > 0 ? (
-                          <>
-                            <span className="client-detail-debt-text">
-                              {dict.clientsExpectedPrefix} {formatRubles(detailPendingSum)}
-                            </span>
-                            <DotSep />
-                            <span>{detailPendingEntries.length}</span>
-                          </>
-                        ) : (
-                          <span>{dict.clientsNoActiveDebt}</span>
-                        )}
-                      </Drawer.Description>
-                    </div>
-
-                    <div className="client-detail-head-actions">
-                      <button
-                        type="button"
-                        className="sheet-close-btn"
-                        disabled={!isOnline}
-                        aria-label={`${dict.clientsEditTitle}: ${selectedClient.name}`}
-                        onClick={() => openEditForm(selectedClient)}
-                      >
-                        <Pencil size={16} strokeWidth={2} aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        className="sheet-close-btn"
-                        aria-label={dict.closeLabel}
-                        onClick={() => {
-                          haptic('tap');
-                          setSelectedClientId(null);
-                        }}
-                      >
-                        <X size={18} strokeWidth={2.1} aria-hidden="true" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Quick contact pills: Позвонить / Telegram / Напомнить */}
-                  <div className="client-detail-quick-actions">
-                    {selectedTelHref ? (
-                      <a
-                        href={selectedTelHref}
-                        className="client-quick-pill"
-                        onClick={() => haptic('tap')}
-                      >
-                        <Phone size={15} strokeWidth={2} aria-hidden="true" />
-                        <span>{dict.clientCallAction}</span>
-                      </a>
-                    ) : null}
-
-                    {selectedTgHref ? (
-                      <a
-                        href={selectedTgHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="client-quick-pill"
-                        onClick={() => haptic('tap')}
-                      >
-                        <Send size={15} strokeWidth={2} aria-hidden="true" />
-                        <span>{dict.clientTelegramAction}</span>
-                      </a>
-                    ) : null}
-
-                    <button
-                      type="button"
-                      className="client-quick-pill"
-                      onClick={() => void handleCopyReminder(selectedClient, detailPendingSum)}
-                    >
-                      <MessageSquareText size={15} strokeWidth={2} aria-hidden="true" />
-                      <span>{dict.clientRemindAction}</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="sheet-scroll-body client-detail-scroll">
-                  {selectedClient.phone || selectedTg || selectedClient.note ? (
-                    <div className="client-info-summary">
-                      {selectedClient.phone ? (
-                        <span className="client-info-line tabular">{selectedClient.phone}</span>
-                      ) : null}
-                      {selectedTg ? <span className="client-info-line">@{selectedTg}</span> : null}
-                      {selectedClient.note ? (
-                        <span className="client-info-note">{selectedClient.note}</span>
-                      ) : null}
-                    </div>
-                  ) : null}
-
-                  {detailPendingEntries.length === 0 && detailReceivedEntries.length === 0 ? (
-                    <p className="settings-empty-note">{dict.clientsNoEntriesHint}</p>
-                  ) : null}
-
-                  {detailPendingEntries.length > 0 ? (
-                    <div className="client-entries-group">
-                      <h3 className="client-entries-heading">{dict.clientsActiveDebtsTitle}</h3>
-                      <div className="client-entries-list" role="list">
-                        {detailPendingEntries.map((entry) => {
-                          const dateText = entry.expectedAt
-                            ? `${dict.expectedByPrefix} ${formatShortDate(entry.expectedAt, dict)}`
-                            : `${dict.sincePrefix} ${formatShortDate(entry.createdAt, dict)}`;
-                          const metaParts = [dateText, entry.note].filter(Boolean);
-                          return (
-                            <div key={entry.id} role="listitem">
-                              <button
-                                type="button"
-                                className="history-row history-row-btn"
-                                onClick={() => {
-                                  haptic('tap');
-                                  setSelectedClientId(null);
-                                  onSelectEntry(entry);
-                                }}
-                              >
-                                <AuraRipple tone="ghost" />
-                                <span className="history-left">
-                                  <span className="history-source">{entry.source}</span>
-                                  <span className="history-meta">{metaParts.join(' / ')}</span>
-                                </span>
-                                <span className="client-entry-pending-amt tabular">
-                                  {formatRubles(entry.remainingAmount)}
-                                </span>
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ) : null}
-
-                  {detailReceivedEntries.length > 0 ? (
-                    <div className="client-entries-group">
-                      <h3 className="client-entries-heading">{dict.clientsPaidHistoryTitle}</h3>
-                      <div className="client-entries-list" role="list">
-                        {detailReceivedEntries.map((entry) => {
-                          const dateText = formatShortDate(entry.receivedAt ?? entry.createdAt, dict);
-                          const metaParts = [dateText, entry.note].filter(Boolean);
-                          return (
-                            <div key={entry.id} role="listitem">
-                              <button
-                                type="button"
-                                className="history-row history-row-btn"
-                                onClick={() => {
-                                  haptic('tap');
-                                  setSelectedClientId(null);
-                                  onSelectEntry(entry);
-                                }}
-                              >
-                                <AuraRipple tone="ghost" />
-                                <span className="history-left">
-                                  <span className="history-source">{entry.source}</span>
-                                  <span className="history-meta">{metaParts.join(' / ')}</span>
-                                </span>
-                                <span className="history-amount tabular">
-                                  {formatRubles(entry.amount, { signed: true })}
-                                </span>
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ) : null}
-
-                  {/* Delete client with calm 2-step confirmation */}
-                  <div className="client-delete-zone">
-                    {confirmDelete ? (
-                      <div className="settings-inline-form">
-                        <p className="settings-quiet-hint">{dict.clientsDeleteConfirmHint}</p>
-                        <div className="two-col-grid">
-                          <button
-                            type="button"
-                            className="secondary-action-btn"
-                            onClick={() => {
-                              haptic('tap');
-                              setConfirmDelete(false);
-                            }}
-                          >
-                            {dict.settingsCancel}
-                          </button>
-                          <button
-                            type="button"
-                            className="danger-action-btn"
-                            disabled={!isOnline}
-                            onClick={() => void handleDeleteSelectedClient()}
-                          >
-                            <Trash2 size={15} strokeWidth={2} aria-hidden="true" />
-                            <span>{dict.entryDeleteBtn}</span>
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        className="settings-coral-logout-btn"
-                        disabled={!isOnline}
-                        onClick={() => void handleDeleteSelectedClient()}
-                      >
-                        <Trash2 size={15} strokeWidth={2} aria-hidden="true" />
-                        <span>{dict.clientsDeleteBtn}</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Primary 56px bottom CTA: + Навесить долг / чек */}
-                <div className="sheet-footer-fixed">
-                  <ClickSpark
-                    sparkColor="#8AB99E"
-                    secondaryColor="#E6D7A8"
-                    sparkCount={10}
-                    sparkRadius={46}
-                    sparkSize={12}
-                    duration={460}
-                    className="full-width-spark"
-                  >
-                    <motion.button
-                      type="button"
-                      className="sheet-cta-btn is-velvet-pending-cta"
-                      whileTap={prefersReduced ? undefined : { scale: 0.965 }}
-                      transition={TACTILE_SPRING}
-                      onClick={() => {
-                        haptic('tap');
-                        const target = selectedClient;
-                        setSelectedClientId(null);
-                        onAddDebtForClient(target);
-                      }}
-                    >
-                      <AuraRipple tone="cta" />
-                      <Plus size={19} strokeWidth={2.3} aria-hidden="true" />
-                      <span>{dict.clientsAddDebtCta}</span>
-                    </motion.button>
-                  </ClickSpark>
-                </div>
-              </>
-            ) : null}
+            {selectedClient ? renderClientDetailContent(selectedClient, true) : null}
           </Drawer.Content>
         </Drawer.Portal>
       </Drawer.Root>
 
-      {/* Add / Edit Client OLED Drawer */}
+      {/* Add / Edit Client OLED Drawer (centered dialog on desktop) */}
       <Drawer.Root
         open={formOpen}
         onOpenChange={(next) => {
@@ -749,7 +810,7 @@ export function ClientsView({
             setEditingClient(null);
           }
         }}
-        shouldScaleBackground
+        shouldScaleBackground={!isDesktop}
         repositionInputs={false}
       >
         <Drawer.Portal>

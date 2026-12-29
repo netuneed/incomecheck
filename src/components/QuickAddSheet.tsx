@@ -6,6 +6,7 @@ import type { CopyDictionary } from '../i18n/dictionary';
 import type { ClientItem, CreateClientInput, CreateEntryInput, ThemeId } from '../types/finance';
 import { computeQuickExpectedDate, formatRubles, getTodayYmd } from '../lib/format';
 import { haptic, isNativeAndroid } from '../lib/nativeBridge';
+import { useIsDesktop } from '../lib/useIsDesktop';
 import { AuraRipple } from './AuraRipple';
 import { ClickSpark } from './ClickSpark';
 import { DotMatrixText, formatDotInputDisplay } from './DotMatrixText';
@@ -81,6 +82,7 @@ export function QuickAddSheet({
   onClose
 }: QuickAddSheetProps) {
   const prefersReduced = useReducedMotion();
+  const isDesktop = useIsDesktop();
   const amountInputRef = useRef<HTMLInputElement | null>(null);
   const scrollBodyRef = useRef<HTMLFormElement | null>(null);
   const nativeAndroid = isNativeAndroid();
@@ -296,7 +298,7 @@ export function QuickAddSheet({
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      shouldScaleBackground
+      shouldScaleBackground={!isDesktop}
       repositionInputs={false}
     >
       <Drawer.Portal>

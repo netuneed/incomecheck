@@ -28,6 +28,10 @@ export type TelegramVerifyResult =
   | { ok: true; hashHex: string }
   | { ok: false; reason: 'invalid_signature' | 'expired' | 'future_date' | 'replayed'; message: string };
 
+export type TelegramSignatureCheckResult =
+  | { ok: true; hashHex: string }
+  | { ok: false; reason: 'invalid_signature' | 'expired' | 'future_date'; message: string };
+
 const SIGNED_FIELDS = ['auth_date', 'first_name', 'id', 'last_name', 'photo_url', 'username'] as const;
 
 export function buildTelegramDataCheckString(payload: Omit<TelegramWidgetPayload, 'hash'>): string {
@@ -52,15 +56,14 @@ export function computeTelegramAuthHash(
 }
 
 /**
- * Verifies official Telegram Login Widget HMAC-SHA256 signature, checks auth_date window,
- * and atomically consumes the hash nonce in SQLite to prevent replay attacks.
+ * Verifies official Telegram Login Widget HMAC-SHA256 signature and auth_date freshness
+ * without consuming the replay nonce (used before issuing a short-lived PKCE handoff code).
  */
-export function verifyAndConsumeTelegramAuth(
-  db: DatabaseSync,
+export function verifyTelegramSignatureOnly(
   payload: TelegramWidgetPayload,
   botToken: string,
   nowMs = Date.now()
-): TelegramVerifyResult {
+): TelegramSignatureCheckResult {
   if (!/^[a-fA-F0-9]{64}$/.test(payload.hash)) {
     return { ok: false, reason: 'invalid_signature', message: 'Неверная подпись Telegram' };
   }
@@ -82,7 +85,25 @@ export function verifyAndConsumeTelegramAuth(
     return { ok: false, reason: 'future_date', message: 'Некорректное время подтверждения Telegram' };
   }
 
-  const hashHex = payload.hash.toLowerCase();
+  return { ok: true, hashHex: payload.hash.toLowerCase() };
+}
+
+/**
+ * Verifies official Telegram Login Widget HMAC-SHA256 signature, checks auth_date window,
+ * and atomically consumes the hash nonce in SQLite to prevent replay attacks.
+ */
+export function verifyAndConsumeTelegramAuth(
+  db: DatabaseSync,
+  payload: TelegramWidgetPayload,
+  botToken: string,
+  nowMs = Date.now()
+): TelegramVerifyResult {
+  const sigCheck = verifyTelegramSignatureOnly(payload, botToken, nowMs);
+  if (!sigCheck.ok) {
+    return sigCheck;
+  }
+
+  const hashHex = sigCheck.hashHex;
   const nowIso = new Date(nowMs).toISOString();
   const expiresMs = Math.max(
     nowMs + (TELEGRAM_MAX_AGE_SECONDS + TELEGRAM_NONCE_TTL_BUFFER_SECONDS) * 1000,

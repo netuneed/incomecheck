@@ -15,7 +15,6 @@ import type { CopyDictionary } from '../i18n/dictionary';
 import {
   fetchPasskeyLoginOptions,
   loginAccount,
-  loginWithTelegram,
   registerAccount,
   verifyPasskeyLogin
 } from '../lib/api';
@@ -26,7 +25,6 @@ import type {
   RegistrationMode,
   TelegramConfig,
   TelegramLinkInfo,
-  TelegramWidgetUser,
   ToastKind,
   UserPrefs
 } from '../types/finance';
@@ -35,6 +33,7 @@ import { ClickSpark } from './ClickSpark';
 import { DotMatrixText } from './DotMatrixText';
 import { HeroAura } from './HeroAura';
 import { ShinyText } from './ShinyText';
+import { TelegramBotAuthModal } from './TelegramBotAuthModal';
 import { TelegramLoginButton } from './TelegramLoginButton';
 
 interface AuthScreenProps {
@@ -87,7 +86,7 @@ export function AuthScreen({
   const [inviteFieldOpen, setInviteFieldOpen] = useState<boolean>(() => Boolean(initialInviteCode));
   const [busy, setBusy] = useState(false);
   const [passkeyBusy, setPasskeyBusy] = useState(false);
-  const [telegramBusy, setTelegramBusy] = useState(false);
+  const [telegramModalOpen, setTelegramModalOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [wavePulse, setWavePulse] = useState({ seq: 0, energy: 0, x: 0.5 });
@@ -232,34 +231,26 @@ export function AuthScreen({
     }
   };
 
-  const handleTelegramAuth = async (tgUser: TelegramWidgetUser) => {
-    setError(null);
-    triggerWave(1.2, 0.5);
-    setTelegramBusy(true);
-    try {
-      const res = await loginWithTelegram({
-        ...tgUser,
-        inviteCode: !needsOwnerSetup && inviteCode.trim() ? inviteCode.trim() : undefined
-      });
-      haptic('confirm');
-      onAuthenticated(res.user, res.passkeyCount, res.telegramLink);
-    } catch (err) {
-      haptic('error');
-      const message = err instanceof Error ? err.message : 'Не удалось войти через Telegram';
-      if (!needsOwnerSetup && isInviteRelatedError(message)) {
-        setMode('register');
-        revealInviteField(true);
-      }
-      setError(message);
-    } finally {
-      setTelegramBusy(false);
-    }
-  };
-
   const handleTelegramUnavailable = () => {
     haptic('warning');
     triggerWave(0.85, 0.5);
     onToast(dict.authTelegramUnavailableToast, 'info');
+  };
+
+  const handleTelegramStart = () => {
+    setError(null);
+    haptic('tap');
+    triggerWave(1.15, 0.5);
+    setTelegramModalOpen(true);
+  };
+
+  const handleTelegramBotError = (message: string) => {
+    if (!needsOwnerSetup && isInviteRelatedError(message)) {
+      setTelegramModalOpen(false);
+      setMode('register');
+      revealInviteField(true);
+      setError(message);
+    }
   };
 
   useEffect(() => {
@@ -303,7 +294,7 @@ export function AuthScreen({
   const langBadge =
     prefs.lang === 'hybrid' ? 'EN / RU' : prefs.lang === 'ru' ? 'RU' : 'EN';
 
-  const anyBusy = busy || passkeyBusy || telegramBusy;
+  const anyBusy = busy || passkeyBusy || telegramModalOpen;
   const sparkPrimary = prefs.theme === 'swiss' ? '#FF5500' : '#8AB99E';
   const sparkSecondary = prefs.theme === 'swiss' ? '#EFECE4' : '#E6D7A8';
 
@@ -574,8 +565,8 @@ export function AuthScreen({
                         enabled={telegramConfig.enabled}
                         botUsername={telegramConfig.botUsername}
                         label={dict.authTelegramButton}
-                        busy={telegramBusy}
-                        onAuth={(u) => void handleTelegramAuth(u)}
+                        busy={telegramModalOpen}
+                        onStart={handleTelegramStart}
                         onUnavailable={handleTelegramUnavailable}
                       />
                     </div>
@@ -803,8 +794,8 @@ export function AuthScreen({
                         enabled={telegramConfig.enabled}
                         botUsername={telegramConfig.botUsername}
                         label={dict.authTelegramButton}
-                        busy={telegramBusy}
-                        onAuth={(u) => void handleTelegramAuth(u)}
+                        busy={telegramModalOpen}
+                        onStart={handleTelegramStart}
                         onUnavailable={handleTelegramUnavailable}
                       />
                     </div>
@@ -843,6 +834,19 @@ export function AuthScreen({
           </div>
         </div>
       </main>
+
+      <TelegramBotAuthModal
+        open={telegramModalOpen}
+        mode="login"
+        botUsername={telegramConfig.botUsername}
+        inviteCode={!needsOwnerSetup && inviteCode.trim() ? inviteCode.trim() : undefined}
+        dict={dict}
+        onLoginSuccess={(res) => {
+          onAuthenticated(res.user, res.passkeyCount, res.telegramLink);
+        }}
+        onError={handleTelegramBotError}
+        onClose={() => setTelegramModalOpen(false)}
+      />
     </div>
   );
 }

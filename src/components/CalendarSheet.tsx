@@ -1,5 +1,6 @@
 import { Drawer } from 'vaul';
 import type { CopyDictionary } from '../i18n/dictionary';
+import { useIsDesktop } from '../lib/useIsDesktop';
 import { MonthGridContent } from './TopMonthMenu';
 
 interface CalendarSheetProps {
@@ -27,13 +28,14 @@ export function CalendarSheet({
   onSelectMonth,
   onClose
 }: CalendarSheetProps) {
+  const isDesktop = useIsDesktop();
   return (
     <Drawer.Root
       open={open}
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      shouldScaleBackground
+      shouldScaleBackground={!isDesktop}
     >
       <Drawer.Portal>
         <Drawer.Overlay className="vaul-overlay" />

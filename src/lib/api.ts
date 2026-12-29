@@ -296,6 +296,81 @@ export function linkTelegramAccount(
   });
 }
 
+export function startTelegramBotAuth(input: {
+  pkceChallenge: string;
+  mode: 'login' | 'link';
+  deviceLabel?: string;
+  inviteCode?: string;
+}): Promise<{
+  stateToken: string;
+  deepLink: string;
+  botUsername: string;
+  expiresAt: string;
+}> {
+  return requestJson('/api/auth/telegram/bot/start', {
+    method: 'POST',
+    body: JSON.stringify(input)
+  });
+}
+
+export function pollTelegramBotAuth(
+  stateToken: string,
+  signal?: AbortSignal
+): Promise<{
+  status: 'pending' | 'confirmed' | 'cancelled' | 'expired';
+  expiresAt?: string;
+}> {
+  return requestJson(`/api/auth/telegram/bot/poll?state=${encodeURIComponent(stateToken)}`, {
+    signal,
+    timeoutMs: 6000
+  });
+}
+
+export async function exchangeTelegramBotLogin(input: {
+  stateToken: string;
+  pkceVerifier: string;
+  inviteCode?: string;
+}): Promise<{
+  user: AuthUser;
+  passkeyCount: number;
+  telegramLink: TelegramLinkInfo | null;
+  created: boolean;
+  migratedRecords: number;
+}> {
+  const res = await requestJson<{
+    user: AuthUser;
+    passkeyCount: number;
+    telegramLink: TelegramLinkInfo | null;
+    created: boolean;
+    migratedRecords: number;
+    sessionToken?: string;
+  }>('/api/auth/telegram/bot/exchange', {
+    method: 'POST',
+    body: JSON.stringify(input),
+    requestBearerSession: true
+  });
+  if (isNativePlatform() && res.sessionToken) {
+    setNativeSessionToken(res.sessionToken);
+  }
+  return {
+    user: res.user,
+    passkeyCount: res.passkeyCount,
+    telegramLink: res.telegramLink,
+    created: res.created,
+    migratedRecords: res.migratedRecords
+  };
+}
+
+export function exchangeTelegramBotLink(input: {
+  stateToken: string;
+  pkceVerifier: string;
+}): Promise<{ telegramLink: TelegramLinkInfo }> {
+  return requestJson('/api/auth/telegram/bot/exchange', {
+    method: 'POST',
+    body: JSON.stringify(input)
+  });
+}
+
 export function unlinkTelegramAccount(): Promise<{ unlinked: boolean }> {
   return requestJson('/api/auth/telegram/link', {
     method: 'DELETE'

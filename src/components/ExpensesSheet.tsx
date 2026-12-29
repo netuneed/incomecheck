@@ -6,6 +6,7 @@ import type { CopyDictionary } from '../i18n/dictionary';
 import type { CreateExpenseInput, ExpenseItem, ThemeId, UpdateExpenseInput } from '../types/finance';
 import { formatBillingDayShort, formatRubles } from '../lib/format';
 import { haptic } from '../lib/nativeBridge';
+import { useIsDesktop } from '../lib/useIsDesktop';
 import { AuraRipple } from './AuraRipple';
 import { ClickSpark } from './ClickSpark';
 import { DotMatrixText } from './DotMatrixText';
@@ -47,6 +48,7 @@ export function ExpensesSheet({
   onDeleteExpense,
   onClose
 }: ExpensesSheetProps) {
+  const isDesktop = useIsDesktop();
   const [formMode, setFormMode] = useState<'closed' | 'add' | 'edit'>('closed');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -143,7 +145,7 @@ export function ExpensesSheet({
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      shouldScaleBackground
+      shouldScaleBackground={!isDesktop}
     >
       <Drawer.Portal>
         <Drawer.Overlay className="vaul-overlay" />

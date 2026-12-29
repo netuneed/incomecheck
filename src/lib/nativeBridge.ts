@@ -11,7 +11,12 @@ interface ContactPickerPluginApi {
   pickPhoneContact(): Promise<{ cancelled?: boolean; name?: string; phone?: string }>;
 }
 
+interface ExternalBrowserPluginApi {
+  openUrl(options: { url: string; fallbackUrl?: string }): Promise<{ opened?: boolean; usedFallback?: boolean }>;
+}
+
 const ContactPickerPlugin = registerPlugin<ContactPickerPluginApi>('ContactPicker');
+const ExternalBrowserPlugin = registerPlugin<ExternalBrowserPluginApi>('ExternalBrowser');
 
 const SERVER_URL_STORAGE_KEY = 'incomecheck_server_url';
 const HAPTICS_MODE_STORAGE_KEY = 'incomecheck_haptics_mode_v1';
@@ -523,6 +528,127 @@ export function subscribeNativeNetwork(onChange: (connected: boolean) => void): 
   void Network.addListener('networkStatusChange', (status) => {
     if (!disposed) {
       onChange(status.connected);
+    }
+  })
+    .then((handle) => {
+      if (disposed) {
+        void handle.remove();
+      } else {
+        removeFn = () => handle.remove();
+      }
+    })
+    .catch(() => {
+      // ignore
+    });
+
+  return () => {
+    disposed = true;
+    if (removeFn) {
+      void removeFn();
+    }
+  };
+}
+
+// ==================== External URL, Telegram Bot Deep Link & PKCE ====================
+
+export async function openExternalUrl(rawUrl: string, fallbackUrl?: string): Promise<boolean> {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+
+  if (isNativeAndroid()) {
+    try {
+      await ExternalBrowserPlugin.openUrl({
+        url: trimmed,
+        ...(fallbackUrl ? { fallbackUrl } : {})
+      });
+      return true;
+    } catch {
+      // Fall through to window.open fallback
+    }
+  }
+
+  const webTarget = fallbackUrl && /^tg:/i.test(trimmed) ? fallbackUrl : trimmed;
+  try {
+    const win = window.open(webTarget, '_blank', 'noopener,noreferrer');
+    if (win) return true;
+  } catch {
+    // ignore popup errors
+  }
+
+  try {
+    window.location.href = webTarget;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Launches Telegram / AyuGram directly into @botUsername with ?start=auth_<stateToken>.
+ * On Android, tries tg://resolve first so third-party Telegram clients (AyuGram) open directly
+ * without an intermediate browser hop, falling back cleanly to https://t.me/<bot>?start=...
+ */
+export async function openTelegramBotDeepLink(
+  botUsername: string,
+  stateToken: string
+): Promise<boolean> {
+  const cleanBot = botUsername.trim().replace(/^@+/, '');
+  const cleanState = stateToken.trim().toLowerCase();
+  const httpsUrl = `https://t.me/${encodeURIComponent(cleanBot)}?start=auth_${cleanState}`;
+  if (isNativeAndroid()) {
+    const tgUrl = `tg://resolve?domain=${encodeURIComponent(cleanBot)}&start=auth_${cleanState}`;
+    return openExternalUrl(tgUrl, httpsUrl);
+  }
+  return openExternalUrl(httpsUrl);
+}
+
+function bytesToHex(bytes: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    out += bytes[i].toString(16).padStart(2, '0');
+  }
+  return out;
+}
+
+function generateRandomHex(byteLength: number): string {
+  const bytes = new Uint8Array(byteLength);
+  window.crypto.getRandomValues(bytes);
+  return bytesToHex(bytes);
+}
+
+async function sha256HexBrowser(value: string): Promise<string> {
+  const data = new TextEncoder().encode(value);
+  const digest = await window.crypto.subtle.digest('SHA-256', data);
+  return bytesToHex(new Uint8Array(digest));
+}
+
+export async function createPkcePair(): Promise<{ verifier: string; challenge: string }> {
+  const verifier = generateRandomHex(32);
+  const challenge = await sha256HexBrowser(verifier);
+  return { verifier, challenge };
+}
+
+export function getClientDeviceLabel(): string {
+  if (isNativeAndroid()) return 'Android · IncomeCheck APK';
+  if (typeof navigator === 'undefined') return 'Веб-браузер';
+  const ua = navigator.userAgent || '';
+  if (/android/i.test(ua)) return 'Android · Браузер';
+  if (/iphone|ipad/i.test(ua)) return 'iPhone / iPad · Браузер';
+  if (/windows/i.test(ua)) return 'Windows · Браузер';
+  if (/macintosh|mac os/i.test(ua)) return 'macOS · Браузер';
+  if (/linux/i.test(ua)) return 'Linux · Браузер';
+  return 'Веб-браузер';
+}
+
+export function subscribeNativeAppResume(onResume: () => void): () => void {
+  if (!isNativePlatform()) return () => {};
+
+  let disposed = false;
+  let removeFn: (() => Promise<void>) | null = null;
+
+  void CapApp.addListener('appStateChange', (state) => {
+    if (!disposed && state.isActive) {
+      onResume();
     }
   })
     .then((handle) => {

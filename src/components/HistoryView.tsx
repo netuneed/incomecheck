@@ -1,16 +1,21 @@
-import { useMemo, useState } from 'react';
-import { Search, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Calendar, Clock, Pencil, RotateCcw, Search, Trash2, User, X } from 'lucide-react';
 import type { CopyDictionary } from '../i18n/dictionary';
-import type { EntryItem } from '../types/finance';
+import type { EntryItem, ThemeId } from '../types/finance';
 import { formatRubles, formatShortDate } from '../lib/format';
 import { haptic } from '../lib/nativeBridge';
 import { AuraRipple } from './AuraRipple';
+import { DotMatrixAmount } from './DotMatrixText';
 
 interface HistoryViewProps {
   entries: EntryItem[];
   receivedTotal: number;
+  theme: ThemeId;
+  isDesktop: boolean;
   dict: CopyDictionary;
   onSelectEntry: (entry: EntryItem) => void;
+  onReopenEntry?: (entry: EntryItem) => Promise<void>;
+  onDeleteEntry?: (entry: EntryItem) => Promise<void>;
 }
 
 function DotSep() {
@@ -21,8 +26,19 @@ function DotSep() {
   );
 }
 
-export function HistoryView({ entries, receivedTotal, dict, onSelectEntry }: HistoryViewProps) {
+export function HistoryView({
+  entries,
+  receivedTotal,
+  theme,
+  isDesktop,
+  dict,
+  onSelectEntry,
+  onReopenEntry,
+  onDeleteEntry
+}: HistoryViewProps) {
   const [query, setQuery] = useState('');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
   const normalizedQuery = query.trim().toLowerCase();
 
   const filteredEntries = useMemo(() => {
@@ -46,6 +62,23 @@ export function HistoryView({ entries, receivedTotal, dict, onSelectEntry }: His
     });
   }, [dict, entries, normalizedQuery]);
 
+  // Auto-select first entry in desktop split-view
+  useEffect(() => {
+    if (!isDesktop) return;
+    if (filteredEntries.length === 0) {
+      setSelectedId(null);
+      return;
+    }
+    if (!selectedId || !filteredEntries.some((item) => item.id === selectedId)) {
+      setSelectedId(filteredEntries[0].id);
+    }
+  }, [filteredEntries, isDesktop, selectedId]);
+
+  const selectedEntry = useMemo(
+    () => (selectedId ? filteredEntries.find((item) => item.id === selectedId) ?? null : null),
+    [filteredEntries, selectedId]
+  );
+
   const visibleSum = useMemo(() => {
     if (!normalizedQuery) return receivedTotal;
     return filteredEntries.reduce((acc, item) => acc + item.amount, 0);
@@ -55,8 +88,8 @@ export function HistoryView({ entries, receivedTotal, dict, onSelectEntry }: His
     ? dict.historyFilteredCount(filteredEntries.length, entries.length)
     : dict.recordsCount(entries.length);
 
-  return (
-    <section className="history-section" aria-label={dict.historyTitle}>
+  const listColumn = (
+    <div className={isDesktop ? 'desktop-split-list-col' : 'history-mobile-col'}>
       <div className="history-hero-header">
         <h1 className="history-hero-title">{dict.historyTitle}</h1>
         <p className="history-hero-subtitle tabular">
@@ -119,15 +152,24 @@ export function HistoryView({ entries, receivedTotal, dict, onSelectEntry }: His
               );
             }
             if (entry.note) parts.push(entry.note);
+            const isSelected = isDesktop && selectedEntry?.id === entry.id;
 
             return (
               <div key={entry.id} role="listitem">
                 <button
                   type="button"
-                  className="history-row history-row-btn"
+                  className={
+                    isSelected
+                      ? 'history-row history-row-btn is-desktop-selected'
+                      : 'history-row history-row-btn'
+                  }
                   onClick={() => {
                     haptic('tap');
-                    onSelectEntry(entry);
+                    if (isDesktop) {
+                      setSelectedId(entry.id);
+                    } else {
+                      onSelectEntry(entry);
+                    }
                   }}
                   aria-label={dict.historyEditHintAria(entry.source)}
                 >
@@ -145,6 +187,153 @@ export function HistoryView({ entries, receivedTotal, dict, onSelectEntry }: His
           })}
         </div>
       )}
+    </div>
+  );
+
+  if (!isDesktop) {
+    return (
+      <section className="history-section" aria-label={dict.historyTitle}>
+        {listColumn}
+      </section>
+    );
+  }
+
+  return (
+    <section className="history-section is-desktop-split" aria-label={dict.historyTitle}>
+      <div className="desktop-split-layout is-history-split">
+        {listColumn}
+
+        <aside className="desktop-detail-pane is-history-detail" aria-label={dict.desktopEntryDetailsTitle}>
+          {selectedEntry ? (
+            <div className="desktop-detail-inner">
+              <div className="desktop-detail-head">
+                <div className="desktop-detail-titles">
+                  <span className="desktop-detail-eyebrow">{dict.desktopEntryDetailsTitle}</span>
+                  <h2 className="desktop-detail-title">{selectedEntry.source}</h2>
+                </div>
+                <button
+                  type="button"
+                  className="sheet-close-btn"
+                  aria-label={dict.entryTabEdit}
+                  onClick={() => {
+                    haptic('tap');
+                    onSelectEntry(selectedEntry);
+                  }}
+                >
+                  <Pencil size={16} strokeWidth={2} aria-hidden="true" />
+                </button>
+              </div>
+
+              <div className="desktop-entry-amount-stage">
+                {theme === 'aura' ? (
+                  <DotMatrixAmount
+                    value={selectedEntry.amount}
+                    className="desktop-entry-dot-amount"
+                    shimmer
+                  />
+                ) : (
+                  <span className="velvet-swiss-amount tabular">
+                    {formatRubles(selectedEntry.amount, { signed: true })}
+                  </span>
+                )}
+              </div>
+
+              <div className="desktop-entry-meta-list">
+                <div className="desktop-entry-meta-row">
+                  <span className="desktop-entry-meta-label">
+                    <Calendar size={14} strokeWidth={1.9} aria-hidden="true" />
+                    <span>{dict.receivedDateLabel}</span>
+                  </span>
+                  <span className="desktop-entry-meta-val tabular">
+                    {formatShortDate(selectedEntry.receivedAt ?? selectedEntry.createdAt, dict)}
+                  </span>
+                </div>
+
+                {selectedEntry.sender ? (
+                  <div className="desktop-entry-meta-row">
+                    <span className="desktop-entry-meta-label">
+                      <User size={14} strokeWidth={1.9} aria-hidden="true" />
+                      <span>{dict.senderLabel}</span>
+                    </span>
+                    <span className="desktop-entry-meta-val">{selectedEntry.sender}</span>
+                  </div>
+                ) : null}
+
+                {selectedEntry.hours && selectedEntry.hourlyRate ? (
+                  <div className="desktop-entry-meta-row">
+                    <span className="desktop-entry-meta-label">
+                      <Clock size={14} strokeWidth={1.9} aria-hidden="true" />
+                      <span>{dict.modeHourly}</span>
+                    </span>
+                    <span className="desktop-entry-meta-val tabular">
+                      {dict.locale === 'en-US'
+                        ? `${selectedEntry.hours}h x ${formatRubles(selectedEntry.hourlyRate)}`
+                        : `${selectedEntry.hours} ч x ${formatRubles(selectedEntry.hourlyRate)}`}
+                    </span>
+                  </div>
+                ) : null}
+              </div>
+
+              {selectedEntry.note ? (
+                <p className="desktop-entry-note">{selectedEntry.note}</p>
+              ) : null}
+
+              <div className="desktop-detail-actions">
+                <button
+                  type="button"
+                  className="primary-submit-btn"
+                  disabled={actionBusy}
+                  onClick={() => {
+                    haptic('tap');
+                    onSelectEntry(selectedEntry);
+                  }}
+                >
+                  <Pencil size={16} strokeWidth={2.1} aria-hidden="true" />
+                  <span>{dict.entryTabEdit}</span>
+                </button>
+
+                <div className="two-col-grid">
+                  {onReopenEntry ? (
+                    <button
+                      type="button"
+                      className="secondary-action-btn"
+                      disabled={actionBusy}
+                      onClick={() => {
+                        haptic('warning');
+                        setActionBusy(true);
+                        void onReopenEntry(selectedEntry).finally(() => setActionBusy(false));
+                      }}
+                    >
+                      <RotateCcw size={15} strokeWidth={2} aria-hidden="true" />
+                      <span>{dict.entryReopenBtn}</span>
+                    </button>
+                  ) : null}
+
+                  {onDeleteEntry ? (
+                    <button
+                      type="button"
+                      className="danger-action-btn"
+                      disabled={actionBusy}
+                      onClick={() => {
+                        haptic('delete');
+                        setActionBusy(true);
+                        void onDeleteEntry(selectedEntry).finally(() => setActionBusy(false));
+                      }}
+                    >
+                      <Trash2 size={15} strokeWidth={2} aria-hidden="true" />
+                      <span>{dict.entryDeleteBtn}</span>
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="desktop-detail-empty">
+              <p className="empty-state-title">{dict.desktopSelectEntryHint}</p>
+            </div>
+          )}
+        </aside>
+      </div>
     </section>
   );
 }

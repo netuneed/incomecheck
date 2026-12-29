@@ -38,9 +38,12 @@ export interface ServerConfig {
   healthRateLimitWindowMs: number;
   telemetryRateLimitMaxPerIp: number;
   telemetryRateLimitWindowMs: number;
+  telegramBotStartRateLimitMaxPerIp: number;
+  telegramBotStartRateLimitWindowMs: number;
   // Telegram
   telegramBotToken: string | null;
   telegramBotUsername: string | null;
+  telegramWebhookSecret: string | null;
 }
 
 function parseBoolEnv(value: string | undefined, fallback = false): boolean {
@@ -112,6 +115,7 @@ export function loadServerConfig(overrides: Partial<ServerConfig> = {}): ServerC
   const rpIdRaw = process.env.RP_ID?.trim() || null;
   const telegramBotToken = process.env.TELEGRAM_BOT_TOKEN?.trim() || null;
   const telegramBotUsernameRaw = process.env.TELEGRAM_BOT_USERNAME?.trim().replace(/^@/, '') || null;
+  const telegramWebhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim() || null;
 
   const latestAppVersion = process.env.LATEST_APP_VERSION?.trim() || APP_VERSION;
   const latestAppDownloadUrl = normalizeHttpsUrl(process.env.LATEST_APP_DOWNLOAD_URL);
@@ -155,8 +159,14 @@ export function loadServerConfig(overrides: Partial<ServerConfig> = {}): ServerC
     healthRateLimitWindowMs: 60 * 1000,
     telemetryRateLimitMaxPerIp: parsePositiveIntEnv(process.env.TELEMETRY_RATE_LIMIT_PER_MIN_IP, 30),
     telemetryRateLimitWindowMs: 60 * 1000,
+    telegramBotStartRateLimitMaxPerIp: parsePositiveIntEnv(
+      process.env.TELEGRAM_BOT_START_RATE_LIMIT_PER_10M,
+      15
+    ),
+    telegramBotStartRateLimitWindowMs: 10 * 60 * 1000,
     telegramBotToken,
     telegramBotUsername: telegramBotUsernameRaw,
+    telegramWebhookSecret,
     ...overrides,
     ...(overrideAllowed !== undefined ? { allowedOrigins: Array.from(new Set(overrideAllowed)) } : {})
   };

@@ -338,6 +338,22 @@ export interface CopyDictionary {
   deleteAccountDoneToast: string;
   deleteAccountConfirmRequired: string;
   deleteAccountWebLink: string;
+  // v0.9.2: Telegram Bot Deep-Link Auth & Desktop Split-View
+  tgBotLoginTitle: (bot: string) => string;
+  tgBotLinkTitle: (bot: string) => string;
+  tgBotNativeHint: string;
+  tgBotWebQrHint: string;
+  tgBotStartingStatus: string;
+  tgBotWaitingStatus: string;
+  tgBotConfirmedStatus: string;
+  tgBotCancelledStatus: string;
+  tgBotExpiredStatus: string;
+  tgBotErrorGeneric: string;
+  tgBotOpenDesktopBtn: string;
+  tgBotOpenAgainBtn: string;
+  desktopSelectClientHint: string;
+  desktopSelectEntryHint: string;
+  desktopEntryDetailsTitle: string;
 }
 
 const RU_MONTHS = [
@@ -773,7 +789,22 @@ const RU_BASE: CopyDictionary = {
   deleteAccountSubmitBtn: 'Удалить аккаунт навсегда',
   deleteAccountDoneToast: 'Аккаунт и все данные удалены',
   deleteAccountConfirmRequired: 'Введите пароль или подтвердите удаление текущей сессией',
-  deleteAccountWebLink: 'Удаление через браузер (/delete-account)'
+  deleteAccountWebLink: 'Удаление через браузер (/delete-account)',
+  tgBotLoginTitle: (bot) => `Подтвердите вход в @${bot}`,
+  tgBotLinkTitle: (bot) => `Подтвердите привязку в @${bot}`,
+  tgBotNativeHint: 'Откроется Telegram или AyuGram. Нажмите "Да, войти в IncomeCheck" и вернитесь сюда.',
+  tgBotWebQrHint: 'Наведите камеру телефона или откройте бота на этом устройстве и нажмите подтверждение.',
+  tgBotStartingStatus: 'Создаем защищенный запрос...',
+  tgBotWaitingStatus: 'Ожидаем подтверждение в боте...',
+  tgBotConfirmedStatus: 'Подтверждено! Входим в аккаунт...',
+  tgBotCancelledStatus: 'Запрос отклонен в Telegram.',
+  tgBotExpiredStatus: 'Срок действия запроса истек.',
+  tgBotErrorGeneric: 'Не удалось завершить вход через Telegram.',
+  tgBotOpenDesktopBtn: 'Открыть в Telegram',
+  tgBotOpenAgainBtn: 'Открыть Telegram еще раз',
+  desktopSelectClientHint: 'Выберите клиента слева, чтобы увидеть контакты, долги и историю чеков.',
+  desktopSelectEntryHint: 'Выберите поступление слева, чтобы посмотреть детали или отредактировать запись.',
+  desktopEntryDetailsTitle: 'Детали поступления'
 };
 
 const HYBRID_DICT: CopyDictionary = {
@@ -1125,7 +1156,22 @@ const EN_DICT: CopyDictionary = {
   deleteAccountSubmitBtn: 'Delete account forever',
   deleteAccountDoneToast: 'Account and all data deleted',
   deleteAccountConfirmRequired: 'Enter your password or confirm with your active session',
-  deleteAccountWebLink: 'Web deletion page (/delete-account)'
+  deleteAccountWebLink: 'Web deletion page (/delete-account)',
+  tgBotLoginTitle: (bot) => `Confirm sign-in in @${bot}`,
+  tgBotLinkTitle: (bot) => `Confirm linking in @${bot}`,
+  tgBotNativeHint: 'Telegram or AyuGram will open. Tap "Yes, sign in to IncomeCheck" and return here.',
+  tgBotWebQrHint: 'Scan this QR code with your phone or open the bot on this device and confirm.',
+  tgBotStartingStatus: 'Creating secure request...',
+  tgBotWaitingStatus: 'Waiting for confirmation in Telegram...',
+  tgBotConfirmedStatus: 'Confirmed! Signing you in...',
+  tgBotCancelledStatus: 'Request was declined in Telegram.',
+  tgBotExpiredStatus: 'Sign-in request expired.',
+  tgBotErrorGeneric: 'Failed to complete Telegram sign-in.',
+  tgBotOpenDesktopBtn: 'Open in Telegram',
+  tgBotOpenAgainBtn: 'Open Telegram again',
+  desktopSelectClientHint: 'Select a client on the left to view contacts, pending debts, and paid history.',
+  desktopSelectEntryHint: 'Select an entry on the left to inspect details or edit the record.',
+  desktopEntryDetailsTitle: 'Receipt details'
 };
 
 export const DICTIONARIES: Record<LangMode, CopyDictionary> = {

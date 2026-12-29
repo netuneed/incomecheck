@@ -73,6 +73,30 @@ export const telegramLoginSchema = telegramAuthPayloadSchema.extend({
   inviteCode: z.string().trim().max(40).optional()
 });
 
+export const telegramBotStartSchema = z.object({
+  pkceChallenge: z
+    .string()
+    .trim()
+    .regex(/^[a-fA-F0-9]{64}$/, 'Invalid PKCE challenge')
+    .transform((v) => v.toLowerCase()),
+  mode: z.enum(['login', 'link']).default('login'),
+  deviceLabel: z.string().trim().max(80).optional(),
+  inviteCode: z.string().trim().max(40).optional()
+});
+
+export const telegramBotExchangeSchema = z.object({
+  stateToken: z
+    .string()
+    .trim()
+    .regex(/^[a-fA-F0-9]{32}$/, 'Invalid state token')
+    .transform((v) => v.toLowerCase()),
+  pkceVerifier: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z0-9._~-]{32,128}$/, 'Invalid PKCE verifier'),
+  inviteCode: z.string().trim().max(40).optional()
+});
+
 export const telegramNotificationsSchema = z.object({
   enabled: z.boolean()
 });

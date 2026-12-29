@@ -40,7 +40,6 @@ import {
   fetchPasskeys,
   fetchPasskeyRegisterOptions,
   fetchUserExport,
-  linkTelegramAccount,
   redeemLicenseKey,
   revokeApiToken,
   revokeInvite,
@@ -63,6 +62,7 @@ import {
 } from '../lib/nativeBridge';
 import { clearPinForUser, isPinCryptoSupported, setPinForUser } from '../lib/pinCrypto';
 import { isTelemetryEnabled, setTelemetryEnabled } from '../lib/telemetry';
+import { useIsDesktop } from '../lib/useIsDesktop';
 import type {
   AdminMetricsPayload,
   ApiTokenItem,
@@ -78,11 +78,11 @@ import type {
   PasskeyItem,
   TelegramConfig,
   TelegramLinkInfo,
-  TelegramWidgetUser,
   ThemeId,
   ToastKind,
   UserPrefs
 } from '../types/finance';
+import { TelegramBotAuthModal } from './TelegramBotAuthModal';
 import { TelegramIcon, TelegramLoginButton } from './TelegramLoginButton';
 
 interface SettingsSheetProps {
@@ -163,6 +163,7 @@ export function SettingsSheet({
   onClose
 }: SettingsSheetProps) {
   const prefersReduced = useReducedMotion();
+  const isDesktop = useIsDesktop();
   const [passkeys, setPasskeys] = useState<PasskeyItem[]>([]);
   const [invites, setInvites] = useState<InviteItem[]>([]);
   const [tokens, setTokens] = useState<ApiTokenItem[]>([]);
@@ -191,6 +192,7 @@ export function SettingsSheet({
   const [passkeyError, setPasskeyError] = useState<string | null>(null);
 
   const [telegramBusy, setTelegramBusy] = useState(false);
+  const [telegramLinkModalOpen, setTelegramLinkModalOpen] = useState(false);
   const [telegramError, setTelegramError] = useState<string | null>(null);
 
   const [notifPerm, setNotifPerm] = useState<LocalNotificationPermissionState>('prompt');
@@ -244,6 +246,7 @@ export function SettingsSheet({
       setPinConfirm('');
       setPinError(null);
       setTelegramError(null);
+      setTelegramLinkModalOpen(false);
       setConfirmLogout(false);
       setTimeMenuOpen(false);
       setRedeemError(null);
@@ -334,20 +337,10 @@ export function SettingsSheet({
     }
   };
 
-  const handleLinkTelegram = async (tgUser: TelegramWidgetUser) => {
+  const handleStartLinkTelegram = () => {
     setTelegramError(null);
-    setTelegramBusy(true);
-    try {
-      const res = await linkTelegramAccount(tgUser);
-      onTelegramLinkChanged(res.telegramLink);
-      haptic('confirm');
-      onToast(dict.settingsTelegramLinkedToast, 'success');
-    } catch (err) {
-      haptic('error');
-      setTelegramError(err instanceof Error ? err.message : 'Не удалось привязать Telegram');
-    } finally {
-      setTelegramBusy(false);
-    }
+    haptic('tap');
+    setTelegramLinkModalOpen(true);
   };
 
   const handleUnlinkTelegram = async () => {
@@ -726,15 +719,16 @@ export function SettingsSheet({
 
   const localNotifActive = notifPrefs.channel === 'app' || notifPrefs.channel === 'both';
   const showAndroidDeniedHint = nativePlatform && localNotifActive && notifPerm === 'denied';
-  const appVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.9.0';
+  const appVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.9.2';
 
   return (
+    <>
     <Drawer.Root
       open={open}
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      shouldScaleBackground
+      shouldScaleBackground={!isDesktop}
     >
       <Drawer.Portal>
         <Drawer.Overlay className="vaul-overlay" />
@@ -1235,9 +1229,9 @@ export function SettingsSheet({
                     disabledHint={
                       !telegramConfig.enabled ? dict.settingsTelegramBotPending : undefined
                     }
-                    busy={telegramBusy}
+                    busy={telegramBusy || telegramLinkModalOpen}
                     compact
-                    onAuth={(u) => void handleLinkTelegram(u)}
+                    onStart={handleStartLinkTelegram}
                     onUnavailable={
                       !telegramConfig.enabled && isOnline
                         ? () => {
@@ -1802,5 +1796,19 @@ export function SettingsSheet({
         </Drawer.Content>
       </Drawer.Portal>
     </Drawer.Root>
+
+    <TelegramBotAuthModal
+      open={telegramLinkModalOpen}
+      mode="link"
+      botUsername={telegramConfig.botUsername}
+      dict={dict}
+      onLinkSuccess={(link) => {
+        onTelegramLinkChanged(link);
+        onToast(dict.settingsTelegramLinkedToast, 'success');
+      }}
+      onError={(msg) => setTelegramError(msg)}
+      onClose={() => setTelegramLinkModalOpen(false)}
+    />
+    </>
   );
 }

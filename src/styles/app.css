@@ -118,16 +118,16 @@
     );
   --gradient-history-top-aura:
     radial-gradient(
-      ellipse 80% 76% at 56% 0%,
-      rgba(230, 215, 168, 0.36) 0%,
-      rgba(138, 185, 158, 0.24) 38%,
-      rgba(44, 64, 52, 0.08) 66%,
-      rgba(0, 0, 0, 0) 100%
+      ellipse 56% 74% at 54% 0%,
+      rgba(230, 215, 168, 0.3) 0%,
+      rgba(138, 185, 158, 0.2) 34%,
+      rgba(44, 64, 52, 0.06) 62%,
+      rgba(0, 0, 0, 0) 92%
     ),
     radial-gradient(
-      ellipse 64% 62% at 28% 4%,
-      rgba(138, 185, 158, 0.3) 0%,
-      rgba(0, 0, 0, 0) 78%
+      ellipse 44% 58% at 32% 4%,
+      rgba(138, 185, 158, 0.24) 0%,
+      rgba(0, 0, 0, 0) 76%
     );
   --gradient-top-month-glow: radial-gradient(
     ellipse 86% 76% at 50% 0%,
@@ -140,6 +140,18 @@
     rgba(134, 124, 162, 0.38) 0%,
     rgba(82, 75, 104, 0.18) 54%,
     rgba(0, 0, 0, 0) 94%
+  );
+  --gradient-desktop-sidebar-edge: linear-gradient(
+    to right,
+    rgba(255, 255, 255, 0.032) 0%,
+    rgba(255, 255, 255, 0.015) 70%,
+    rgba(0, 0, 0, 0) 100%
+  );
+  --gradient-desktop-detail-aura: radial-gradient(
+    ellipse 90% 60% at 50% 0%,
+    rgba(138, 185, 158, 0.18) 0%,
+    rgba(134, 124, 162, 0.08) 46%,
+    rgba(0, 0, 0, 0) 92%
   );
   --gradient-card-spotlight: radial-gradient(
     240px circle at var(--spot-x, 50%) var(--spot-y, 50%),
@@ -288,6 +300,8 @@
   --gradient-history-top-aura: none;
   --gradient-top-month-glow: none;
   --gradient-sheet-settings-top: none;
+  --gradient-desktop-sidebar-edge: none;
+  --gradient-desktop-detail-aura: none;
   --gradient-card-spotlight: radial-gradient(
     220px circle at var(--spot-x, 50%) var(--spot-y, 50%),
     rgba(255, 255, 255, 0.12) 0%,
@@ -2598,29 +2612,29 @@ number-flow-react {
 .text-input.is-velvet-input {
   min-height: 46px;
   border-radius: 22px;
-  background-color: rgba(255, 255, 255, 0.12);
+  background-color: rgba(10, 14, 12, 0.42);
   color: #ffffff;
   font-size: 15px;
   font-weight: 500;
 }
 
 .text-input.is-velvet-input::placeholder {
-  color: rgba(255, 255, 255, 0.62);
+  color: rgba(255, 255, 255, 0.74);
   font-weight: 400;
 }
 
 .text-input.is-velvet-input:hover {
-  background-color: rgba(255, 255, 255, 0.16);
+  background-color: rgba(10, 14, 12, 0.52);
 }
 
 .text-input.is-velvet-input:focus {
-  background-color: rgba(255, 255, 255, 0.18);
+  background-color: rgba(10, 14, 12, 0.58);
   box-shadow: var(--glow-input-focus);
 }
 
 .text-input.is-velvet-note {
   min-height: 44px;
-  background-color: rgba(255, 255, 255, 0.09);
+  background-color: rgba(10, 14, 12, 0.44);
   font-size: 14px;
 }
 
@@ -2804,7 +2818,7 @@ number-flow-react {
 }
 
 .sheet-cta-btn:disabled {
-  opacity: 0.45;
+  opacity: 0.72;
   cursor: not-allowed;
 }
 
@@ -3164,6 +3178,7 @@ number-flow-react {
   color: var(--ink-primary);
   font-size: 15px;
   font-weight: 500;
+  text-decoration: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3909,6 +3924,10 @@ number-flow-react {
 .telegram-icon-svg {
   color: var(--telegram-accent);
   flex-shrink: 0;
+}
+
+.telegram-icon-svg.is-inherit {
+  color: var(--cta-primary-ink);
 }
 
 .telegram-setup-hint {
@@ -5576,6 +5595,702 @@ number-flow-react {
   color: var(--ink-secondary);
 }
 
+/* ==================== v0.9.2 Telegram Bot Auth Modal / QR Sheet ==================== */
+.vaul-content.is-tg-bot-sheet {
+  z-index: 95;
+  background-color: #000000;
+  background-image: var(--gradient-sheet-settings-top);
+  background-repeat: no-repeat;
+  background-position: top center;
+  background-size: 100% 210px;
+  border-top-left-radius: var(--radius-sheet);
+  border-top-right-radius: var(--radius-sheet);
+  padding-bottom: calc(var(--safe-bottom) + 22px);
+}
+
+.tg-bot-sheet-body {
+  padding: 10px 24px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tg-bot-icon-badge {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-pill);
+  background-color: var(--telegram-surface);
+  color: var(--telegram-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tg-bot-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.24;
+  color: var(--ink-primary);
+}
+
+.tg-bot-subtitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 300;
+  line-height: 1.48;
+  color: var(--ink-secondary);
+}
+
+.tg-bot-qr-stage {
+  display: flex;
+  justify-content: center;
+  padding: 6px 0;
+}
+
+.tg-qr-frame {
+  padding: 10px;
+  border-radius: 26px;
+  background-color: #f5f3ec;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.72), 0 0 28px rgba(138, 185, 158, 0.16);
+}
+
+.tg-qr-svg {
+  display: block;
+  border-radius: 16px;
+}
+
+.tg-bot-status-box {
+  min-height: 46px;
+  padding: 10px 16px;
+  border-radius: 20px;
+  background-color: rgba(255, 255, 255, 0.055);
+  color: var(--ink-secondary);
+  font-size: 13.5px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tg-bot-status-box.is-waiting {
+  color: var(--ink-primary);
+}
+
+.tg-bot-status-box.is-confirmed {
+  background-color: rgba(138, 185, 158, 0.15);
+  color: var(--accent-positive);
+}
+
+.tg-bot-status-box.is-error {
+  background-color: rgba(240, 138, 132, 0.15);
+  color: var(--accent-danger);
+}
+
+.tg-bot-pulse-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background-color: var(--cta-primary-bg);
+  flex-shrink: 0;
+  animation: tgBotPulse 1.8s var(--ease-in-out) infinite;
+}
+
+@keyframes tgBotPulse {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+.tg-bot-timer {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-tertiary);
+}
+
+.tg-bot-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 2px;
+}
+
+.tg-bot-link-btn {
+  text-decoration: none;
+}
+
+.primary-submit-btn .telegram-icon-svg,
+.tg-bot-link-btn .telegram-icon-svg {
+  color: var(--cta-primary-ink);
+}
+
+/* ==================== v0.9.2 Desktop Web Adaptive Shell (>= 1024px) ==================== */
+.desktop-sidebar {
+  display: none;
+}
+
+.history-mobile-col,
+.clients-mobile-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.desktop-split-layout {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.desktop-split-list-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.desktop-detail-pane {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .desktop-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 240px;
+    padding: 30px 18px 24px;
+    background-color: #000000;
+    background-image: var(--gradient-desktop-sidebar-edge);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 20px;
+    z-index: 40;
+  }
+
+  .desktop-sidebar-top {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+  }
+
+  .desktop-sidebar-brand {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start;
+    min-height: 44px;
+    padding: 0 10px;
+    border-radius: 18px;
+    color: var(--ink-primary);
+    transition:
+      opacity var(--dur-ui) var(--ease-out),
+      transform var(--dur-press) var(--ease-out);
+  }
+
+  .desktop-sidebar-brand:hover {
+    opacity: 0.9;
+  }
+
+  .desktop-sidebar-brand:active {
+    transform: scale(0.98);
+  }
+
+  .desktop-sidebar-dot-brand .dot-matrix-svg {
+    height: 19px;
+    width: auto;
+    max-width: 184px;
+  }
+
+  .desktop-sidebar-swiss-brand {
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    color: var(--ink-primary);
+  }
+
+  .desktop-sidebar-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .desktop-nav-item {
+    width: 100%;
+    min-height: 46px;
+    padding: 0 14px;
+    border-radius: 20px;
+    background-color: transparent;
+    color: var(--ink-secondary);
+    font-size: 14.5px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    text-align: left;
+    transition:
+      background-color var(--dur-ui) var(--ease-out),
+      color var(--dur-ui) var(--ease-out),
+      transform var(--dur-press) var(--ease-out);
+  }
+
+  .desktop-nav-item:hover {
+    background-color: rgba(255, 255, 255, 0.06);
+    color: var(--ink-primary);
+  }
+
+  .desktop-nav-item.is-active {
+    background-color: rgba(138, 185, 158, 0.14);
+    color: var(--ink-primary);
+    font-weight: 600;
+  }
+
+  .desktop-nav-item.is-active svg {
+    color: var(--cta-primary-bg);
+  }
+
+  [data-theme='swiss'] .desktop-nav-item.is-active {
+    background-color: rgba(255, 85, 0, 0.16);
+  }
+
+  .desktop-nav-item:active {
+    transform: scale(0.97);
+  }
+
+  .desktop-sidebar-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .desktop-sidebar-user {
+    width: 100%;
+    padding: 10px 14px;
+    border-radius: 20px;
+    background-color: rgba(255, 255, 255, 0.04);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    text-align: left;
+    transition:
+      background-color var(--dur-ui) var(--ease-out),
+      transform var(--dur-press) var(--ease-out);
+  }
+
+  .desktop-sidebar-user:hover {
+    background-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .desktop-sidebar-user:active {
+    transform: scale(0.98);
+  }
+
+  .desktop-sidebar-user-name {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink-primary);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .desktop-sidebar-user-handle {
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--ink-tertiary);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .desktop-sidebar-cta {
+    height: 52px;
+    font-size: 15.5px;
+  }
+
+  /* Hide mobile bottom dock on desktop */
+  .bottom-dock-wrap,
+  .persistent-bottom-nav {
+    display: none;
+  }
+
+  /* Spacious right workspace centered cleanly */
+  .app-viewport.has-desktop-sidebar {
+    padding-left: 240px;
+  }
+
+  .app-viewport.has-desktop-sidebar .app-frame {
+    max-width: 1120px;
+    padding: 28px 40px 44px;
+  }
+
+  .app-viewport.has-desktop-sidebar .app-frame.is-history-view {
+    padding-bottom: 28px;
+  }
+
+  .app-viewport.has-desktop-sidebar .history-top-aura {
+    left: 240px;
+    right: 0;
+    width: auto;
+    max-width: none;
+    transform: none;
+    -webkit-mask-image: linear-gradient(
+      to right,
+      transparent 0%,
+      #000000 22%,
+      #000000 78%,
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to right,
+      transparent 0%,
+      #000000 22%,
+      #000000 78%,
+      transparent 100%
+    );
+  }
+
+  .top-toast-anchor {
+    left: 240px;
+  }
+
+  .top-dropdown-layer {
+    padding-left: 240px;
+  }
+
+  .top-dropdown-panel {
+    max-width: 480px;
+  }
+
+  /* Desktop Home: hero + 2-column side-by-side EXPENSES & WAITING FOR PAYMENT */
+  .app-viewport.has-desktop-sidebar .hero-zone {
+    padding: 24px 0 8px;
+    margin-bottom: 10px;
+  }
+
+  .app-viewport.has-desktop-sidebar .hero-dot-amount .dot-matrix-svg {
+    height: 52px;
+    max-width: 100%;
+  }
+
+  .app-viewport.has-desktop-sidebar .hero-pending-line {
+    font-size: 16px;
+  }
+
+  .app-viewport.has-desktop-sidebar .hero-waves-band {
+    width: 100%;
+    margin-inline: 0;
+    height: 76px;
+    margin-top: 14px;
+  }
+
+  .app-viewport.has-desktop-sidebar .dashboard-stack.is-home {
+    justify-content: flex-start;
+    padding-top: 24px;
+    padding-bottom: 0;
+  }
+
+  .app-viewport.has-desktop-sidebar .dashboard-tab-panel.is-home {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px;
+    align-items: stretch;
+  }
+
+  .app-viewport.has-desktop-sidebar .expenses-card {
+    min-height: 276px;
+    height: 100%;
+    padding: 28px 30px;
+    gap: 36px;
+  }
+
+  .app-viewport.has-desktop-sidebar .expenses-total {
+    font-size: 34px;
+  }
+
+  .app-viewport.has-desktop-sidebar .expenses-after-value {
+    font-size: 32px;
+  }
+
+  .app-viewport.has-desktop-sidebar .waiting-card {
+    min-height: 276px;
+    height: 100%;
+    padding: 26px 30px 22px;
+    gap: 12px;
+  }
+
+  .app-viewport.has-desktop-sidebar .waiting-scroll {
+    max-height: 236px;
+    margin-inline: -30px;
+    padding: 12px 30px 18px;
+  }
+
+  /* Desktop 2-column split view for Clients & History */
+  .desktop-split-layout {
+    display: grid;
+    grid-template-columns: minmax(340px, 420px) minmax(0, 1fr);
+    gap: 24px;
+    flex: 1 1 0;
+    min-height: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .desktop-split-layout.is-history-split {
+    grid-template-columns: minmax(0, 1.15fr) minmax(350px, 440px);
+  }
+
+  .desktop-split-list-col .history-hero-header {
+    align-items: flex-start;
+    text-align: left;
+    padding: 6px 4px 2px;
+  }
+
+  .desktop-detail-pane {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    border-radius: var(--radius-card);
+    background-color: rgba(255, 255, 255, 0.032);
+    background-image: var(--gradient-desktop-detail-aura);
+    background-repeat: no-repeat;
+    background-position: top center;
+    background-size: 100% 240px;
+  }
+
+  .desktop-detail-pane.is-client-detail {
+    background-image: var(--gradient-sheet-settings-top);
+  }
+
+  .desktop-detail-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding: 28px;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .desktop-detail-inner::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+  }
+
+  .desktop-detail-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .desktop-detail-titles {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .desktop-detail-eyebrow {
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--ink-tertiary);
+  }
+
+  .desktop-detail-title {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    color: var(--ink-primary);
+    line-height: 1.18;
+  }
+
+  .desktop-entry-amount-stage {
+    padding: 18px 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .desktop-entry-dot-amount .dot-matrix-svg {
+    height: 36px;
+    width: auto;
+    max-width: 100%;
+  }
+
+  .desktop-entry-meta-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 6px 2px;
+    background-color: transparent;
+  }
+
+  .desktop-entry-meta-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 14.5px;
+  }
+
+  .desktop-entry-meta-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--ink-secondary);
+    font-weight: 400;
+  }
+
+  .desktop-entry-meta-val {
+    color: var(--ink-primary);
+    font-weight: 600;
+    text-align: right;
+  }
+
+  .desktop-entry-note {
+    margin: 0;
+    padding: 4px 2px;
+    background-color: transparent;
+    color: var(--ink-secondary);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  .desktop-detail-pane .client-info-summary {
+    background-color: transparent;
+    padding: 2px 2px 6px;
+    border-radius: 0;
+  }
+
+  .desktop-detail-actions {
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-top: 8px;
+  }
+
+  .desktop-detail-empty {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 28px;
+    text-align: center;
+  }
+
+  .client-detail-hero.is-desktop-pane-hero {
+    padding: 24px 26px 14px;
+  }
+
+  .client-detail-scroll.is-desktop-pane-scroll {
+    padding: 10px 26px 24px;
+  }
+
+  .desktop-pane-footer {
+    padding: 12px 26px 24px;
+    flex-shrink: 0;
+  }
+
+  .client-flat-card.is-desktop-selected,
+  .history-row-btn.is-desktop-selected {
+    background-color: rgba(138, 185, 158, 0.14);
+  }
+
+  [data-theme='swiss'] .client-flat-card.is-desktop-selected,
+  [data-theme='swiss'] .history-row-btn.is-desktop-selected {
+    background-color: rgba(255, 85, 0, 0.16);
+  }
+
+  /* Centered OLED Dialogs on Desktop instead of full-width bottom sheets */
+  .vaul-content {
+    top: 0;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    margin: auto;
+    height: fit-content;
+    width: min(500px, calc(100vw - 48px));
+    max-width: 520px;
+    max-height: min(86dvh, 780px);
+    border-radius: var(--radius-sheet);
+    padding-bottom: 22px;
+    box-shadow: 0 32px 88px rgba(0, 0, 0, 0.94);
+  }
+
+  .vaul-content.is-settings-sheet {
+    width: min(540px, calc(100vw - 48px));
+    max-width: 540px;
+    background-color: #0e0e13;
+  }
+
+  .vaul-content.is-tg-bot-sheet {
+    width: min(440px, calc(100vw - 48px));
+    max-width: 440px;
+    padding-bottom: 24px;
+    background-color: #0e0e13;
+  }
+
+  .vaul-content.is-contact-disclaimer-sheet,
+  .vaul-content.is-calendar-sheet,
+  .vaul-content.is-client-form-sheet {
+    width: min(460px, calc(100vw - 48px));
+    max-width: 460px;
+    border-radius: var(--radius-sheet);
+    padding-bottom: 24px;
+    background-color: #0e0e13;
+  }
+
+  .vaul-handle-bar {
+    display: none;
+  }
+
+  .velvet-sheet-header {
+    padding-top: 22px;
+  }
+
+  .settings-sheet-hero {
+    padding-top: 12px;
+  }
+
+  .expenses-sheet-hero {
+    padding-top: 12px;
+  }
+
+  .velvet-dot-amount .dot-matrix-svg,
+  .sheet-dot-amount .dot-matrix-svg {
+    max-width: 420px;
+  }
+}
+
 @media (max-height: 760px) {
   .app-frame {
     padding-top: calc(var(--safe-top) + 6px);
@@ -5743,7 +6458,14 @@ number-flow-react {
   .client-flat-card:active,
   .client-quick-pill:active,
   .settings-link-row-btn:active,
-  .settings-delete-account-btn:active {
+  .settings-delete-account-btn:active,
+  .desktop-nav-item:active,
+  .desktop-sidebar-brand:active,
+  .desktop-sidebar-user:active {
     transform: none;
+  }
+
+  .tg-bot-pulse-dot {
+    animation: none !important;
   }
 }

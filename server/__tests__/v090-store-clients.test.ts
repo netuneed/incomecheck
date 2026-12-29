@@ -197,7 +197,7 @@ test('v0.9.0: /privacy & /delete-account 200 OK, GET /api/export JSON/CSV, clien
       entries: unknown[];
       expenses: unknown[];
     };
-    assert.equal(exported.appVersion, '0.9.0');
+    assert.equal(exported.appVersion, '0.9.2');
     assert.equal(exported.account.username, 'user_alpha_v090');
     assert.equal(exported.clients.length, 1);
     assert.equal(exported.entries.length, 2);

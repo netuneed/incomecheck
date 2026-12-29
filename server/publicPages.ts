@@ -1,10 +1,65 @@
 import { APP_VERSION } from './version.js';
 
+const DOT_STEP = 10;
+const DOT_RADIUS = 3.9;
+const DOT_CHAR_GAP = 14;
+const DOT_GLYPH_ROWS = 7;
+
+// Exact circular dot-matrix glyphs matching src/components/DotMatrixText.tsx
+const BRAND_GLYPHS: Record<string, readonly string[]> = {
+  I: ['###', '.#.', '.#.', '.#.', '.#.', '.#.', '###'],
+  C: ['.###.', '#...#', '#....', '#....', '#....', '#...#', '.###.'],
+  n: ['....', '....', '###.', '#..#', '#..#', '#..#', '#..#'],
+  c: ['....', '....', '.###', '#...', '#...', '#...', '.###'],
+  o: ['....', '....', '.##.', '#..#', '#..#', '#..#', '.##.'],
+  m: ['.....', '.....', '##.##', '#.#.#', '#.#.#', '#...#', '#...#'],
+  e: ['....', '....', '.##.', '#..#', '####', '#...', '.###'],
+  h: ['#...', '#...', '###.', '#..#', '#..#', '#..#', '#..#'],
+  k: ['#...', '#...', '#..#', '#.#.', '##..', '#.#.', '#..#']
+};
+
+function buildDotMatrixBrandSvg(text = 'IncomeCheck'): string {
+  const circles: string[] = [];
+  let cursorX = 4;
+  const padY = 4;
+  let hasGlyph = false;
+
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    const bitmap = BRAND_GLYPHS[ch];
+    if (!bitmap) continue;
+    if (hasGlyph) cursorX += DOT_CHAR_GAP;
+
+    const cols = bitmap[0]?.length ?? 5;
+    for (let row = 0; row < bitmap.length; row += 1) {
+      const line = bitmap[row];
+      for (let col = 0; col < line.length; col += 1) {
+        if (line[col] === '#') {
+          const cx = cursorX + col * DOT_STEP + DOT_STEP / 2;
+          const cy = padY + row * DOT_STEP + DOT_STEP / 2;
+          circles.push(`<circle cx="${cx}" cy="${cy}" r="${DOT_RADIUS}" />`);
+        }
+      }
+    }
+    cursorX += cols * DOT_STEP;
+    hasGlyph = true;
+  }
+
+  const width = Math.max(10, cursorX + 4);
+  const height = DOT_GLYPH_ROWS * DOT_STEP + padY * 2;
+  const aspect = (width / height).toFixed(4);
+
+  return `<span class="dot-matrix-brand"><span class="sr-only">${text}</span><svg class="dot-matrix-svg" viewBox="0 0 ${width} ${height}" style="aspect-ratio:${aspect}" fill="currentColor" aria-hidden="true">${circles.join('')}</svg></span>`;
+}
+
+const DOT_MATRIX_BRAND_HTML = buildDotMatrixBrandSvg('IncomeCheck');
+
 const SHARED_OLED_STYLES = `
   :root {
     color-scheme: dark;
     --bg: #000000;
-    --surface: rgba(255, 255, 255, 0.06);
+    --surface: rgba(255, 255, 255, 0.05);
+    --surface-card: rgba(255, 255, 255, 0.042);
     --surface-hover: rgba(255, 255, 255, 0.1);
     --ink: #ffffff;
     --ink-2: #a0a0aa;
@@ -15,10 +70,25 @@ const SHARED_OLED_STYLES = `
     --danger: #f08a84;
     --danger-bg: rgba(240, 138, 132, 0.15);
     --danger-hover: rgba(240, 138, 132, 0.25);
-    --radius-card: 38px;
+    --radius-card: 40px;
     --radius-input: 18px;
     --radius-pill: 999px;
     --ease: cubic-bezier(0.23, 1, 0.32, 1);
+    --gradient-page-aura: radial-gradient(
+      ellipse 46% 72% at 50% 0%,
+      rgba(230, 215, 168, 0.22) 0%,
+      rgba(138, 185, 158, 0.14) 38%,
+      rgba(0, 0, 0, 0) 82%
+    );
+    --gradient-dot-halo: radial-gradient(
+      ellipse 56% 52% at 50% 50%,
+      rgba(255, 253, 246, 0.22) 0%,
+      rgba(242, 232, 200, 0.1) 36%,
+      rgba(255, 255, 255, 0.025) 58%,
+      rgba(0, 0, 0, 0) 74%
+    );
+    --glow-matrix-logo: drop-shadow(0 0 6px rgba(255, 255, 255, 0.72))
+      drop-shadow(0 0 18px rgba(255, 248, 228, 0.44));
   }
   *, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
@@ -33,60 +103,90 @@ const SHARED_OLED_STYLES = `
     scrollbar-width: none;
   }
   html::-webkit-scrollbar, body::-webkit-scrollbar { width: 0; height: 0; }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
   .aura-bg {
     position: fixed;
     top: 0;
-    left: 50%;
-    transform: translateX(-50%);
+    left: 0;
+    right: 0;
     width: 100%;
-    max-width: 720px;
-    height: 300px;
+    height: 340px;
     pointer-events: none;
-    background: radial-gradient(ellipse 80% 76% at 50% 0%, rgba(230, 215, 168, 0.26) 0%, rgba(138, 185, 158, 0.16) 44%, rgba(0, 0, 0, 0) 88%);
+    background-image: var(--gradient-page-aura);
     z-index: 0;
   }
   .page {
     position: relative;
     z-index: 1;
-    max-width: 680px;
+    max-width: 720px;
     margin: 0 auto;
-    padding: 32px 20px 64px;
+    padding: 40px 24px 72px;
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 22px;
   }
   .topbar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 16px;
     flex-wrap: wrap;
+    padding-bottom: 6px;
   }
   .brand {
-    font-size: 18px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
     color: var(--ink);
     text-decoration: none;
     display: inline-flex;
     align-items: center;
-    gap: 10px;
+    min-height: 44px;
+    transition: opacity 200ms var(--ease), transform 140ms var(--ease);
   }
-  .brand-dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: var(--accent);
-    box-shadow: 0 0 14px rgba(138, 185, 158, 0.72);
+  .brand:hover { opacity: 0.9; }
+  .brand:active { transform: scale(0.98); }
+  .dot-matrix-brand {
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    align-items: center;
+  }
+  .dot-matrix-brand::before {
+    content: '';
+    position: absolute;
+    inset: -90% -18%;
+    border-radius: var(--radius-pill);
+    background-image: var(--gradient-dot-halo);
+    pointer-events: none;
+    z-index: 0;
+  }
+  .dot-matrix-svg {
+    position: relative;
+    z-index: 1;
+    display: block;
+    height: 22px;
+    width: auto;
+    max-width: min(210px, 60vw);
+    overflow: visible;
+    filter: var(--glow-matrix-logo);
   }
   .nav-pills {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
+    flex-wrap: wrap;
   }
   .pill-link {
     min-height: 44px;
-    padding: 0 16px;
+    padding: 0 18px;
     border-radius: var(--radius-pill);
     background: var(--surface);
     color: var(--ink);
@@ -100,36 +200,44 @@ const SHARED_OLED_STYLES = `
   }
   .pill-link:hover { background: var(--surface-hover); }
   .pill-link:active { transform: scale(0.97); }
+  .pill-link:focus-visible,
+  .brand:focus-visible,
+  .btn:focus-visible,
+  .inline-link:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
   .hero {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding-top: 8px;
+    gap: 10px;
+    padding: 8px 4px 4px;
   }
   h1 {
     margin: 0;
-    font-size: clamp(26px, 6vw, 34px);
+    font-size: clamp(28px, 5.2vw, 38px);
     font-weight: 700;
     letter-spacing: -0.03em;
-    line-height: 1.15;
+    line-height: 1.12;
   }
   .subtitle {
     margin: 0;
-    font-size: 15px;
+    font-size: 15.5px;
     color: var(--ink-2);
-    font-weight: 400;
+    font-weight: 300;
+    max-width: 580px;
   }
   .card {
-    background: rgba(255, 255, 255, 0.045);
+    background: var(--surface-card);
     border-radius: var(--radius-card);
-    padding: 24px 22px;
+    padding: 28px 28px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 14px;
   }
   h2 {
     margin: 0;
-    font-size: 17px;
+    font-size: 17.5px;
     font-weight: 600;
     letter-spacing: -0.015em;
     color: var(--ink);
@@ -137,14 +245,15 @@ const SHARED_OLED_STYLES = `
   p, li {
     margin: 0;
     font-size: 14.5px;
-    color: #d4d4dc;
+    font-weight: 400;
+    color: #d6d6de;
   }
   ul {
     margin: 0;
     padding-left: 20px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 9px;
   }
   .accent-tag {
     display: inline-flex;
@@ -171,8 +280,8 @@ const SHARED_OLED_STYLES = `
   .form {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    margin-top: 6px;
+    gap: 14px;
+    margin-top: 4px;
   }
   .field {
     display: flex;
@@ -205,7 +314,7 @@ const SHARED_OLED_STYLES = `
     display: flex;
     align-items: flex-start;
     gap: 12px;
-    padding: 12px 14px;
+    padding: 14px 16px;
     border-radius: var(--radius-input);
     background: rgba(255, 255, 255, 0.05);
     cursor: pointer;
@@ -255,7 +364,7 @@ const SHARED_OLED_STYLES = `
   .status-slot.is-error { color: var(--danger); }
   .status-slot.is-ok { color: var(--accent); }
   .session-box {
-    padding: 14px 16px;
+    padding: 14px 18px;
     border-radius: 22px;
     background: rgba(138, 185, 158, 0.1);
     color: #e9f6ee;
@@ -266,12 +375,25 @@ const SHARED_OLED_STYLES = `
     text-align: center;
     color: var(--ink-3);
     font-size: 12.5px;
-    padding-top: 8px;
+    padding-top: 10px;
   }
   a.inline-link {
     color: var(--accent);
     text-decoration: underline;
     text-underline-offset: 3px;
+  }
+  @media (max-width: 560px) {
+    .page {
+      padding: 28px 16px 56px;
+      gap: 18px;
+    }
+    .card {
+      border-radius: 38px;
+      padding: 24px 20px;
+    }
+    .dot-matrix-svg {
+      height: 19px;
+    }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition-duration: 0.01ms !important; }
@@ -294,9 +416,8 @@ export function renderPrivacyPageHtml(): string {
     <div class="aura-bg" aria-hidden="true"></div>
     <main class="page">
       <header class="topbar">
-        <a class="brand" href="/">
-          <span class="brand-dot" aria-hidden="true"></span>
-          <span>IncomeCheck</span>
+        <a class="brand" href="/" aria-label="IncomeCheck">
+          ${DOT_MATRIX_BRAND_HTML}
         </a>
         <nav class="nav-pills" aria-label="Навигация">
           <a class="pill-link" href="/delete-account">Удалить аккаунт</a>
@@ -330,7 +451,7 @@ export function renderPrivacyPageHtml(): string {
           <li><strong>Аккаунт:</strong> логин, отображаемое имя, криптографический хэш пароля (scrypt), ключи Passkey (публичная часть), активные сессии.</li>
           <li><strong>Финансовые записи:</strong> суммы доходов и долгов, источники, даты, комментарии, регулярные расходники и отметки их оплаты.</li>
           <li><strong>Клиенты:</strong> имя, телефон, ник Telegram и заметка, которые вы добавляете сами.</li>
-          <li><strong>Telegram (только по вашему желанию):</strong> Telegram ID, имя и флаг напоминаний, если вы сами привязали аккаунт.</li>
+          <li><strong>Telegram (только по вашему желанию):</strong> Telegram ID, имя, идентификатор чата с ботом и флаг напоминаний, если вы сами привязали аккаунт или вошли через бота.</li>
           <li><strong>Локальный PIN-код:</strong> хранится только в локальном хранилище устройства (PBKDF2) и не отправляется на сервер.</li>
         </ul>
       </section>
@@ -347,7 +468,7 @@ export function renderPrivacyPageHtml(): string {
         <h2>4. Анонимные счетчики и отключение</h2>
         <p>
           Для понимания работоспособности версий сервер ведет только агрегированные дневные счетчики базовых событий (версия приложения, платформа, факт открытия экрана) без IP-адресов, имен, идентификаторов устройства, рекламных ID и финансовых сумм.
-          Эти счетчики можно полностью отключить в любой момент в разделе <strong>Настройки -&gt; Приватность и статистика</strong>.
+          Эти счетчики можно полностью отключить в любой момент в разделе <strong>Настройки -&gt; Данные и приватность</strong>.
         </p>
       </section>
 
@@ -356,7 +477,7 @@ export function renderPrivacyPageHtml(): string {
         <ul>
           <li>Все данные каждого пользователя логически изолированы на сервере по идентификатору аккаунта и защищены проверкой сессии на каждом запросе.</li>
           <li>Передача данных выполняется по защищенному соединению HTTPS (TLS).</li>
-          <li>Вы можете в любой момент скачать копию всех своих данных в форматах <strong>JSON</strong> и <strong>CSV</strong> в разделе <strong>Настройки -&gt; Экспорт данных</strong>.</li>
+          <li>Вы можете в любой момент скачать копию всех своих данных в форматах <strong>JSON</strong> и <strong>CSV</strong> в разделе <strong>Настройки -&gt; Данные и приватность</strong>.</li>
           <li>Вы можете полностью и безвозвратно удалить аккаунт и все связанные записи (сессии, доходы, долги, расходники, клиентов, токены и настройки) прямо в приложении (<strong>Настройки -&gt; Удалить аккаунт</strong>) или из браузера на странице <a class="inline-link" href="/delete-account">/delete-account</a>.</li>
         </ul>
       </section>
@@ -370,7 +491,7 @@ export function renderPrivacyPageHtml(): string {
       </section>
 
       <footer class="footer">
-        IncomeCheck v${APP_VERSION} - Обновлено для релиза v0.9.0
+        IncomeCheck v${APP_VERSION}
       </footer>
     </main>
   </body>
@@ -393,9 +514,8 @@ export function renderDeleteAccountPageHtml(): string {
     <div class="aura-bg" aria-hidden="true"></div>
     <main class="page">
       <header class="topbar">
-        <a class="brand" href="/">
-          <span class="brand-dot" aria-hidden="true"></span>
-          <span>IncomeCheck</span>
+        <a class="brand" href="/" aria-label="IncomeCheck">
+          ${DOT_MATRIX_BRAND_HTML}
         </a>
         <nav class="nav-pills" aria-label="Навигация">
           <a class="pill-link" href="/privacy">Политика</a>
@@ -420,14 +540,14 @@ export function renderDeleteAccountPageHtml(): string {
           <li>База клиентов, правила отправителей, журнал действий и настройки уведомлений.</li>
         </ul>
         <p>
-          Перед удалением при желании скачайте резервную копию в формате JSON или CSV в разделе <strong>Настройки -&gt; Экспорт данных</strong>.
+          Перед удалением при желании скачайте резервную копию в формате JSON или CSV в разделе <strong>Настройки -&gt; Данные и приватность</strong>.
         </p>
       </section>
 
       <section class="card">
         <h2>Способ 1. В приложении</h2>
         <p>
-          Откройте IncomeCheck -&gt; вкладка <strong>Настройки</strong> (иконка шестеренки справа внизу) -&gt; прокрутите вниз до блока <strong>Аккаунт</strong> -&gt; нажмите <strong>Удалить аккаунт</strong> и подтвердите действие.
+          Откройте IncomeCheck -&gt; раздел <strong>Настройки</strong> -&gt; прокрутите вниз до блока <strong>Аккаунт</strong> -&gt; нажмите <strong>Удалить аккаунт</strong> и подтвердите действие.
         </p>
       </section>
 

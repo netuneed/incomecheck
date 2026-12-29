@@ -12,7 +12,7 @@ const buildFlavor = process.env.VITE_BUILD_FLAVOR === 'play' ? 'play' : 'direct'
 
 export default defineConfig({
   define: {
-    __APP_VERSION__: JSON.stringify(pkg.version ?? '0.9.0'),
+    __APP_VERSION__: JSON.stringify(pkg.version ?? '0.9.2'),
     __BUILD_FLAVOR__: JSON.stringify(buildFlavor)
   },
   plugins: [
@@ -68,7 +68,13 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,
-        navigateFallbackDenylist: [/^\/api\//, /^\/assets\//, /^\/privacy(?:\/|$)/, /^\/delete-account(?:\/|$)/],
+        navigateFallbackDenylist: [
+          /^\/api\//,
+          /^\/assets\//,
+          /^\/privacy(?:\/|$)/,
+          /^\/delete-account(?:\/|$)/,
+          /^\/auth\/telegram(?:\/|$)/
+        ],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.pathname.startsWith('/api/'),
@@ -91,6 +97,10 @@ export default defineConfig({
         changeOrigin: false
       },
       '/delete-account': {
+        target: 'http://127.0.0.1:3001',
+        changeOrigin: false
+      },
+      '/auth/telegram': {
         target: 'http://127.0.0.1:3001',
         changeOrigin: false
       }

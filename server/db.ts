@@ -106,8 +106,30 @@ export interface TelegramIdentityRow {
   user_id: string;
   telegram_username: string | null;
   first_name: string | null;
+  tg_chat_id: string | null;
   linked_at: string;
   notifications_enabled: number;
+}
+
+export type TelegramBotChallengeMode = 'login' | 'link';
+export type TelegramBotChallengeStatus = 'pending' | 'confirmed' | 'cancelled' | 'consumed';
+
+export interface TelegramBotAuthChallengeRow {
+  id: string;
+  challenge_hash: string;
+  state_token: string;
+  mode: TelegramBotChallengeMode;
+  user_id: string | null;
+  invite_code: string | null;
+  device_label: string;
+  pkce_challenge: string;
+  status: TelegramBotChallengeStatus;
+  tg_user_id: string | null;
+  tg_username: string | null;
+  tg_first_name: string | null;
+  tg_chat_id: string | null;
+  expires_at: string;
+  created_at: string;
 }
 
 export interface TelegramAuthNonceRow {
@@ -248,6 +270,11 @@ function runAdditiveMigrations(db: DatabaseSync): void {
     SET plan = 'owner_lifetime', plan_expires_at = NULL, entitlements_source = 'owner'
     WHERE role = 'owner' AND (plan != 'owner_lifetime' OR entitlements_source != 'owner');
   `);
+
+  // v0.9.2: tg_chat_id on telegram_identities for future bot reminders
+  if (!hasColumn(db, 'telegram_identities', 'tg_chat_id')) {
+    db.exec('ALTER TABLE telegram_identities ADD COLUMN tg_chat_id TEXT;');
+  }
 }
 
 export function createDatabase(dbFilePath?: string, options: CreateDatabaseOptions = {}): DatabaseSync {
@@ -385,6 +412,7 @@ export function createDatabase(dbFilePath?: string, options: CreateDatabaseOptio
       user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
       telegram_username TEXT,
       first_name TEXT,
+      tg_chat_id TEXT,
       linked_at TEXT NOT NULL,
       notifications_enabled INTEGER NOT NULL DEFAULT 1
     );
@@ -397,6 +425,27 @@ export function createDatabase(dbFilePath?: string, options: CreateDatabaseOptio
     );
 
     CREATE INDEX IF NOT EXISTS idx_telegram_auth_nonces_expires ON telegram_auth_nonces (expires_at);
+
+    CREATE TABLE IF NOT EXISTS telegram_bot_auth_challenges (
+      id TEXT PRIMARY KEY,
+      challenge_hash TEXT NOT NULL UNIQUE,
+      state_token TEXT NOT NULL,
+      mode TEXT NOT NULL CHECK (mode IN ('login', 'link')),
+      user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+      invite_code TEXT,
+      device_label TEXT NOT NULL,
+      pkce_challenge TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'confirmed', 'cancelled', 'consumed')),
+      tg_user_id TEXT,
+      tg_username TEXT,
+      tg_first_name TEXT,
+      tg_chat_id TEXT,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_tg_bot_challenges_expires ON telegram_bot_auth_challenges (expires_at);
+    CREATE INDEX IF NOT EXISTS idx_tg_bot_challenges_user ON telegram_bot_auth_challenges (user_id);
 
     CREATE TABLE IF NOT EXISTS user_notification_preferences (
       user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -532,6 +581,10 @@ export function cleanupExpiredAuthData(db: DatabaseSync): {
   const rRes = db.prepare('DELETE FROM sync_receipts WHERE created_at < ?').run(receiptCutoff);
 
   const tRes = db.prepare('DELETE FROM telegram_auth_nonces WHERE expires_at < ?').run(nowIso);
+
+  db.prepare(
+    "DELETE FROM telegram_bot_auth_challenges WHERE expires_at < ? OR (status IN ('consumed', 'cancelled') AND created_at < ?)"
+  ).run(nowIso, revokedCutoff);
 
   const pRes = db
     .prepare('DELETE FROM reconcile_proposals WHERE created_at < ?')

@@ -13,6 +13,7 @@ import type {
 } from '../types/finance';
 import { computeQuickExpectedDate, formatRubles, formatShortDate, getTodayYmd } from '../lib/format';
 import { haptic, isNativeAndroid } from '../lib/nativeBridge';
+import { useIsDesktop } from '../lib/useIsDesktop';
 import { AuraRipple } from './AuraRipple';
 import { ClickSpark } from './ClickSpark';
 import { DotMatrixText, formatDotInputDisplay } from './DotMatrixText';
@@ -101,6 +102,7 @@ export function PartialPaySheet({
   onClose
 }: PartialPaySheetProps) {
   const prefersReduced = useReducedMotion();
+  const isDesktop = useIsDesktop();
   const payInputRef = useRef<HTMLInputElement | null>(null);
   const editAmountInputRef = useRef<HTMLInputElement | null>(null);
   const nativeAndroid = isNativeAndroid();
@@ -407,7 +409,7 @@ export function PartialPaySheet({
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      shouldScaleBackground
+      shouldScaleBackground={!isDesktop}
       repositionInputs={false}
     >
       <Drawer.Portal>

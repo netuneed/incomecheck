@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { compress } from 'hono/compress';
 import { cors } from 'hono/cors';
@@ -60,6 +60,7 @@ import {
   type ReconcileProposalRow,
   type SenderRuleRow,
   type SyncReceiptRow,
+  type TelegramBotAuthChallengeRow,
   type TelegramIdentityRow,
   type TelemetryDailyRow,
   type UserNotificationPrefsRow,
@@ -71,9 +72,18 @@ import {
   allocateTelegramUsername,
   getTelegramLinkForUser,
   normalizeTelegramLink,
-  verifyAndConsumeTelegramAuth
+  verifyAndConsumeTelegramAuth,
+  type TelegramWidgetPayload
 } from './telegramAuth.js';
-import { renderDeleteAccountPageHtml, renderPrivacyPageHtml } from './publicPages.js';
+import {
+  formatBotTimestamp,
+  type TelegramBotApiClient,
+  type TelegramInlineKeyboardMarkup
+} from './telegramBot.js';
+import {
+  renderDeleteAccountPageHtml,
+  renderPrivacyPageHtml
+} from './publicPages.js';
 import { buildReconcilePreview, type ReconcilePreviewItem } from './reconcile.js';
 import {
   createApiTokenSchema,
@@ -98,6 +108,8 @@ import {
   registerSchema,
   syncBatchSchema,
   telegramAuthPayloadSchema,
+  telegramBotExchangeSchema,
+  telegramBotStartSchema,
   telegramLoginSchema,
   telegramNotificationsSchema,
   telemetryEventSchema,
@@ -116,6 +128,7 @@ type AppVariables = {
 export interface CreateAppOptions {
   config?: Partial<ServerConfig>;
   staticDir?: string | null;
+  telegramBotApi?: TelegramBotApiClient;
 }
 
 const PUBLIC_API_ROUTES = new Set<string>([
@@ -127,7 +140,11 @@ const PUBLIC_API_ROUTES = new Set<string>([
   'POST /api/auth/logout',
   'POST /api/auth/passkey/login/options',
   'POST /api/auth/passkey/login/verify',
-  'POST /api/auth/telegram/login'
+  'POST /api/auth/telegram/login',
+  'POST /api/auth/telegram/bot/start',
+  'GET /api/auth/telegram/bot/poll',
+  'POST /api/auth/telegram/bot/exchange',
+  'POST /api/telegram/webhook'
 ]);
 
 const MUTATING_METHODS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
@@ -457,6 +474,11 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
   const rateLimiter = new SlidingWindowRateLimiter(config.rateLimitMaxKeys);
   const app = new Hono<{ Variables: AppVariables }>();
 
+  const TELEGRAM_BOT_CHALLENGE_TTL_MS = 5 * 60 * 1000;
+  // Optional injected API client for tests; in production webhook uses Telegram's native
+  // inline HTTP webhook response ({ method, ... }) so it works reliably with zero outbound latency.
+  const injectedTelegramBotApi: TelegramBotApiClient | null = options.telegramBotApi ?? null;
+
   const defaultBodyLimit = bodyLimit({
     maxSize: 256 * 1024,
     onError: (c) => c.json({ error: 'Payload too large' }, 413)
@@ -536,7 +558,7 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
     const isBearer = Boolean(authHeader && authHeader.toLowerCase().startsWith('bearer '));
     const hasSessionCookie = Boolean(getCookie(c, SESSION_COOKIE_NAME));
 
-    if (MUTATING_METHODS.has(method)) {
+    if (MUTATING_METHODS.has(method) && reqPath !== '/api/telegram/webhook') {
       if (isBearer || (wantsBearerSession(c) && !hasSessionCookie)) {
         const reqOrigin = c.req.header('origin')?.trim();
         if (reqOrigin && !isOriginAllowed(reqOrigin, c, config)) {
@@ -933,6 +955,7 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
       db.prepare('DELETE FROM action_log WHERE user_id = ?').run(userId);
       db.prepare('DELETE FROM reconcile_proposals WHERE user_id = ?').run(userId);
       db.prepare('DELETE FROM user_notification_preferences WHERE user_id = ?').run(userId);
+      db.prepare('DELETE FROM telegram_bot_auth_challenges WHERE user_id = ?').run(userId);
       db.prepare('DELETE FROM telegram_identities WHERE user_id = ?').run(userId);
       db.prepare('DELETE FROM sync_receipts WHERE user_id = ?').run(userId);
       db.prepare('DELETE FROM api_tokens WHERE user_id = ?').run(userId);
@@ -1539,35 +1562,17 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
 
   // ==================== Telegram Login & Account Linking ====================
 
-  app.post('/api/auth/telegram/login', async (c) => {
+  type AppContext = Context<{ Variables: AppVariables }>;
+
+  const completeTelegramLogin = async (
+    c: AppContext,
+    widgetPayload: TelegramWidgetPayload,
+    inviteCode?: string
+  ) => {
     if (!config.telegramBotToken || !config.telegramBotUsername) {
       return c.json({ error: 'Вход через Telegram еще не настроен на сервере' }, 503);
     }
 
-    const clientIp = getClientIp(c, config);
-    const ipLimit = rateLimiter.check(
-      `telegram:login:ip:${clientIp}`,
-      config.rateLimitMaxPerIp,
-      config.rateLimitWindowMs
-    );
-    if (!ipLimit.allowed) {
-      c.header('Retry-After', String(ipLimit.retryAfterSeconds));
-      return c.json({ error: 'Слишком много попыток входа. Повторите позже.' }, 429);
-    }
-
-    let body: unknown;
-    try {
-      body = await c.req.json();
-    } catch {
-      return c.json({ error: 'Invalid JSON body' }, 400);
-    }
-
-    const parsed = telegramLoginSchema.safeParse(body);
-    if (!parsed.success) {
-      return c.json({ error: 'Некорректные данные Telegram' }, 400);
-    }
-
-    const { inviteCode, ...widgetPayload } = parsed.data;
     const verification = verifyAndConsumeTelegramAuth(db, widgetPayload, config.telegramBotToken);
     if (!verification.ok) {
       return c.json({ error: verification.message }, 401);
@@ -1759,37 +1764,25 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
       },
       created ? 201 : 200
     );
-  });
+  };
 
-  app.post('/api/auth/telegram/link', async (c) => {
-    const auth = c.get('auth');
-    if (!isInteractiveSession(auth)) {
-      return c.json({ error: 'Interactive browser session required' }, 403);
-    }
+  const completeTelegramLink = (
+    c: AppContext,
+    auth: AuthContext,
+    widgetPayload: TelegramWidgetPayload
+  ) => {
     if (!config.telegramBotToken || !config.telegramBotUsername) {
       return c.json({ error: 'Telegram еще не настроен на сервере' }, 503);
     }
 
-    let body: unknown;
-    try {
-      body = await c.req.json();
-    } catch {
-      return c.json({ error: 'Invalid JSON body' }, 400);
-    }
-
-    const parsed = telegramAuthPayloadSchema.safeParse(body);
-    if (!parsed.success) {
-      return c.json({ error: 'Некорректные данные Telegram' }, 400);
-    }
-
-    const verification = verifyAndConsumeTelegramAuth(db, parsed.data, config.telegramBotToken);
+    const verification = verifyAndConsumeTelegramAuth(db, widgetPayload, config.telegramBotToken);
     if (!verification.ok) {
       return c.json({ error: verification.message }, 401);
     }
 
-    const telegramId = parsed.data.id;
-    const cleanTgUsername = parsed.data.username?.trim().replace(/^@/, '') || null;
-    const cleanFirstName = parsed.data.first_name.trim() || null;
+    const telegramId = widgetPayload.id;
+    const cleanTgUsername = widgetPayload.username?.trim().replace(/^@/, '') || null;
+    const cleanFirstName = widgetPayload.first_name.trim() || null;
     const nowIso = new Date().toISOString();
 
     db.exec('BEGIN IMMEDIATE');
@@ -1845,6 +1838,733 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
       .get(auth.user.id) as unknown as TelegramIdentityRow;
 
     return c.json({ telegramLink: normalizeTelegramLink(updated) }, 201);
+  };
+
+  app.post('/api/auth/telegram/login', async (c) => {
+    if (!config.telegramBotToken || !config.telegramBotUsername) {
+      return c.json({ error: 'Вход через Telegram еще не настроен на сервере' }, 503);
+    }
+
+    const clientIp = getClientIp(c, config);
+    const ipLimit = rateLimiter.check(
+      `telegram:login:ip:${clientIp}`,
+      config.rateLimitMaxPerIp,
+      config.rateLimitWindowMs
+    );
+    if (!ipLimit.allowed) {
+      c.header('Retry-After', String(ipLimit.retryAfterSeconds));
+      return c.json({ error: 'Слишком много попыток входа. Повторите позже.' }, 429);
+    }
+
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: 'Invalid JSON body' }, 400);
+    }
+
+    const parsed = telegramLoginSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json({ error: 'Некорректные данные Telegram' }, 400);
+    }
+
+    const { inviteCode, ...widgetPayload } = parsed.data;
+    return completeTelegramLogin(c, widgetPayload, inviteCode);
+  });
+
+  app.post('/api/auth/telegram/link', async (c) => {
+    const auth = c.get('auth');
+    if (!isInteractiveSession(auth)) {
+      return c.json({ error: 'Interactive browser session required' }, 403);
+    }
+    if (!config.telegramBotToken || !config.telegramBotUsername) {
+      return c.json({ error: 'Telegram еще не настроен на сервере' }, 503);
+    }
+
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: 'Invalid JSON body' }, 400);
+    }
+
+    const parsed = telegramAuthPayloadSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json({ error: 'Некорректные данные Telegram' }, 400);
+    }
+
+    return completeTelegramLink(c, auth, parsed.data);
+  });
+
+  // ==================== Telegram Bot Deep-Link + PKCE Auth (v0.9.2 Variant 1A) ====================
+
+  app.post('/api/auth/telegram/bot/start', async (c) => {
+    if (!config.telegramBotToken || !config.telegramBotUsername) {
+      return c.json({ error: 'Вход через Telegram еще не настроен на сервере' }, 503);
+    }
+
+    const clientIp = getClientIp(c, config);
+    const startLimit = rateLimiter.check(
+      `telegram:bot:start:ip:${clientIp}`,
+      config.telegramBotStartRateLimitMaxPerIp,
+      config.telegramBotStartRateLimitWindowMs
+    );
+    if (!startLimit.allowed) {
+      c.header('Retry-After', String(startLimit.retryAfterSeconds));
+      return c.json({ error: 'Слишком много запросов на вход через бота. Повторите позже.' }, 429);
+    }
+
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: 'Invalid JSON body' }, 400);
+    }
+
+    const parsed = telegramBotStartSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json({ error: 'Некорректные параметры запроса входа через Telegram' }, 400);
+    }
+
+    let boundUserId: string | null = null;
+    if (parsed.data.mode === 'link') {
+      const auth = resolveAuthFromRequest(db, c, config);
+      if (!auth) {
+        return c.json({ error: 'Unauthorized' }, 401);
+      }
+      if (!isInteractiveSession(auth)) {
+        return c.json({ error: 'Interactive browser session required' }, 403);
+      }
+      boundUserId = auth.user.id;
+    }
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const expiresAt = new Date(nowMs + TELEGRAM_BOT_CHALLENGE_TTL_MS).toISOString();
+    const id = crypto.randomUUID();
+    const stateToken = crypto.randomBytes(16).toString('hex');
+    const challengeHash = sha256Hex(stateToken);
+    const deviceLabel =
+      parsed.data.deviceLabel?.trim().slice(0, 80) ||
+      defaultDeviceLabel(c.req.header('user-agent'));
+    const inviteCode =
+      parsed.data.mode === 'login' && parsed.data.inviteCode?.trim()
+        ? parsed.data.inviteCode.trim()
+        : null;
+
+    db.prepare('DELETE FROM telegram_bot_auth_challenges WHERE expires_at <= ?').run(nowIso);
+    db.prepare(
+      `
+      INSERT INTO telegram_bot_auth_challenges (
+        id, challenge_hash, state_token, mode, user_id, invite_code, device_label, pkce_challenge,
+        status, tg_user_id, tg_username, tg_first_name, tg_chat_id, expires_at, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', NULL, NULL, NULL, NULL, ?, ?)
+      `
+    ).run(
+      id,
+      challengeHash,
+      stateToken,
+      parsed.data.mode,
+      boundUserId,
+      inviteCode,
+      deviceLabel,
+      parsed.data.pkceChallenge,
+      expiresAt,
+      nowIso
+    );
+
+    const deepLink = `https://t.me/${config.telegramBotUsername}?start=auth_${stateToken}`;
+    return c.json(
+      {
+        stateToken,
+        deepLink,
+        botUsername: config.telegramBotUsername,
+        expiresAt
+      },
+      201
+    );
+  });
+
+  app.get('/api/auth/telegram/bot/poll', (c) => {
+    const state = (c.req.query('state') ?? '').trim().toLowerCase();
+    if (!/^[a-f0-9]{32}$/.test(state)) {
+      return c.json({ status: 'expired' as const });
+    }
+
+    const row = db
+      .prepare('SELECT status, expires_at FROM telegram_bot_auth_challenges WHERE challenge_hash = ?')
+      .get(sha256Hex(state)) as
+      | Pick<TelegramBotAuthChallengeRow, 'status' | 'expires_at'>
+      | undefined;
+
+    const nowIso = new Date().toISOString();
+    if (!row || row.status === 'consumed' || row.expires_at <= nowIso) {
+      return c.json({ status: 'expired' as const });
+    }
+
+    return c.json({
+      status: row.status,
+      expiresAt: row.expires_at
+    });
+  });
+
+  app.post('/api/auth/telegram/bot/exchange', async (c) => {
+    if (!config.telegramBotToken || !config.telegramBotUsername) {
+      return c.json({ error: 'Вход через Telegram еще не настроен на сервере' }, 503);
+    }
+
+    const clientIp = getClientIp(c, config);
+    const ipLimit = rateLimiter.check(
+      `telegram:bot:exchange:ip:${clientIp}`,
+      config.rateLimitMaxPerIp,
+      config.rateLimitWindowMs
+    );
+    if (!ipLimit.allowed) {
+      c.header('Retry-After', String(ipLimit.retryAfterSeconds));
+      return c.json({ error: 'Слишком много попыток входа. Повторите позже.' }, 429);
+    }
+
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: 'Invalid JSON body' }, 400);
+    }
+
+    const parsed = telegramBotExchangeSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json({ error: 'Некорректные данные подтверждения Telegram' }, 400);
+    }
+
+    const nowIso = new Date().toISOString();
+    const challengeRow = db
+      .prepare('SELECT * FROM telegram_bot_auth_challenges WHERE challenge_hash = ?')
+      .get(sha256Hex(parsed.data.stateToken)) as unknown as TelegramBotAuthChallengeRow | undefined;
+
+    if (
+      !challengeRow ||
+      challengeRow.expires_at <= nowIso ||
+      challengeRow.status !== 'confirmed' ||
+      !challengeRow.tg_user_id
+    ) {
+      return c.json({ error: 'Запрос входа не подтвержден, истек или уже использован' }, 400);
+    }
+
+    const expectedPkceBuf = Buffer.from(challengeRow.pkce_challenge, 'hex');
+    const actualPkceBuf = Buffer.from(sha256Hex(parsed.data.pkceVerifier), 'hex');
+    if (
+      expectedPkceBuf.length !== actualPkceBuf.length ||
+      !crypto.timingSafeEqual(expectedPkceBuf, actualPkceBuf)
+    ) {
+      return c.json({ error: 'Не удалось проверить PKCE-подпись входа' }, 400);
+    }
+
+    const telegramId = challengeRow.tg_user_id;
+    const cleanTgUsername = challengeRow.tg_username?.trim().replace(/^@/, '') || null;
+    const cleanFirstName = challengeRow.tg_first_name?.trim() || null;
+    const tgChatId = challengeRow.tg_chat_id?.trim() || telegramId;
+
+    if (challengeRow.mode === 'link') {
+      const auth = resolveAuthFromRequest(db, c, config);
+      if (!auth) {
+        return c.json({ error: 'Unauthorized' }, 401);
+      }
+      if (!isInteractiveSession(auth) || !challengeRow.user_id || auth.user.id !== challengeRow.user_id) {
+        return c.json({ error: 'Forbidden' }, 403);
+      }
+
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const claim = db
+          .prepare(
+            `
+            UPDATE telegram_bot_auth_challenges
+            SET status = 'consumed'
+            WHERE id = ? AND status = 'confirmed' AND expires_at > ?
+            `
+          )
+          .run(challengeRow.id, nowIso);
+        if (Number(claim.changes ?? 0) !== 1) {
+          db.exec('ROLLBACK');
+          return c.json({ error: 'Запрос привязки уже использован или истек' }, 400);
+        }
+
+        const byTelegramId = db
+          .prepare('SELECT * FROM telegram_identities WHERE telegram_id = ?')
+          .get(telegramId) as unknown as TelegramIdentityRow | undefined;
+        if (byTelegramId && byTelegramId.user_id !== auth.user.id) {
+          db.exec('ROLLBACK');
+          return c.json({ error: 'Этот Telegram уже привязан к другому аккаунту' }, 409);
+        }
+
+        const byUserId = db
+          .prepare('SELECT * FROM telegram_identities WHERE user_id = ?')
+          .get(auth.user.id) as unknown as TelegramIdentityRow | undefined;
+        if (byUserId && byUserId.telegram_id !== telegramId) {
+          db.exec('ROLLBACK');
+          return c.json({ error: 'К этому аккаунту уже привязан другой Telegram' }, 409);
+        }
+
+        if (byUserId && byUserId.telegram_id === telegramId) {
+          db.prepare(
+            `
+            UPDATE telegram_identities
+            SET telegram_username = ?, first_name = ?, tg_chat_id = ?
+            WHERE telegram_id = ? AND user_id = ?
+            `
+          ).run(cleanTgUsername, cleanFirstName, tgChatId, telegramId, auth.user.id);
+        } else {
+          db.prepare(
+            `
+            INSERT INTO telegram_identities (
+              telegram_id, user_id, telegram_username, first_name, tg_chat_id, linked_at, notifications_enabled
+            ) VALUES (?, ?, ?, ?, ?, ?, 1)
+            `
+          ).run(telegramId, auth.user.id, cleanTgUsername, cleanFirstName, tgChatId, nowIso);
+        }
+
+        db.exec('COMMIT');
+      } catch (err) {
+        try {
+          db.exec('ROLLBACK');
+        } catch {
+          // ignore rollback error
+        }
+        throw err;
+      }
+
+      const updated = db
+        .prepare('SELECT * FROM telegram_identities WHERE user_id = ?')
+        .get(auth.user.id) as unknown as TelegramIdentityRow;
+
+      return c.json({ telegramLink: normalizeTelegramLink(updated) }, 201);
+    }
+
+    // mode === 'login'
+    const existingPrecheck = db
+      .prepare('SELECT user_id FROM telegram_identities WHERE telegram_id = ?')
+      .get(telegramId) as { user_id: string } | undefined;
+
+    const generatedPasswordHash = existingPrecheck
+      ? null
+      : await hashPassword(generateRandomToken(32));
+
+    let resolvedUserId = '';
+    let created = false;
+    let migratedRecords = 0;
+    const effectiveInvite = parsed.data.inviteCode?.trim() || challengeRow.invite_code?.trim() || '';
+
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const claim = db
+        .prepare(
+          `
+          UPDATE telegram_bot_auth_challenges
+          SET status = 'consumed'
+          WHERE id = ? AND status = 'confirmed' AND expires_at > ?
+          `
+        )
+        .run(challengeRow.id, nowIso);
+      if (Number(claim.changes ?? 0) !== 1) {
+        db.exec('ROLLBACK');
+        return c.json({ error: 'Запрос входа уже использован или истек' }, 400);
+      }
+
+      const existingIdentity = db
+        .prepare('SELECT * FROM telegram_identities WHERE telegram_id = ?')
+        .get(telegramId) as unknown as TelegramIdentityRow | undefined;
+
+      if (existingIdentity) {
+        const linkedUser = db
+          .prepare('SELECT id FROM users WHERE id = ?')
+          .get(existingIdentity.user_id) as { id: string } | undefined;
+        if (!linkedUser) {
+          db.exec('ROLLBACK');
+          return c.json({ error: 'Связанный аккаунт не найден' }, 401);
+        }
+
+        db.prepare(
+          `
+          UPDATE telegram_identities
+          SET telegram_username = ?, first_name = ?, tg_chat_id = ?
+          WHERE telegram_id = ?
+          `
+        ).run(cleanTgUsername, cleanFirstName, tgChatId, telegramId);
+
+        resolvedUserId = linkedUser.id;
+      } else {
+        const userCountRow = db.prepare('SELECT COUNT(*) as count FROM users').get() as { count: number };
+        const isBootstrap = Number(userCountRow?.count ?? 0) === 0;
+        let createdRole: 'owner' | 'user' = 'user';
+
+        if (isBootstrap) {
+          createdRole = 'owner';
+        } else {
+          if (config.registrationMode === 'closed') {
+            db.exec('ROLLBACK');
+            return c.json({ error: 'Регистрация новых аккаунтов закрыта' }, 403);
+          }
+          if (config.registrationMode === 'invite' && !effectiveInvite) {
+            db.exec('ROLLBACK');
+            return c.json({ error: 'Для регистрации нового аккаунта нужен код приглашения' }, 403);
+          }
+          if (effectiveInvite) {
+            const normalizedCode = normalizeInviteCode(effectiveInvite);
+            const codeHash = sha256Hex(normalizedCode);
+            const invite = db
+              .prepare('SELECT * FROM invite_codes WHERE code_hash = ?')
+              .get(codeHash) as unknown as InviteCodeRow | undefined;
+
+            if (
+              !invite ||
+              invite.revoked_at !== null ||
+              invite.expires_at <= nowIso ||
+              invite.uses_count >= invite.max_uses
+            ) {
+              db.exec('ROLLBACK');
+              return c.json({ error: 'Код приглашения недействителен или исчерпан' }, 403);
+            }
+
+            const upd = db
+              .prepare(
+                `
+                UPDATE invite_codes
+                SET uses_count = uses_count + 1
+                WHERE id = ? AND revoked_at IS NULL AND expires_at > ? AND uses_count < max_uses
+                `
+              )
+              .run(invite.id, nowIso);
+            if (Number(upd.changes ?? 0) !== 1) {
+              db.exec('ROLLBACK');
+              return c.json({ error: 'Код приглашения уже использован' }, 403);
+            }
+          }
+        }
+
+        const newUserId = crypto.randomUUID();
+        const allocatedUsername = allocateTelegramUsername(db, telegramId, cleanTgUsername ?? undefined);
+        const displayName = (cleanFirstName || allocatedUsername).slice(0, 60);
+        const passwordHashToUse = generatedPasswordHash ?? 'scrypt$disabled';
+        const initialPlan = createdRole === 'owner' ? 'owner_lifetime' : 'free';
+        const initialSource = createdRole === 'owner' ? 'owner' : 'free';
+
+        db.prepare(
+          `
+          INSERT INTO users (
+            id, username, display_name, password_hash, role, plan, plan_expires_at, entitlements_source,
+            created_at, last_login_at
+          )
+          VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)
+          `
+        ).run(
+          newUserId,
+          allocatedUsername,
+          displayName,
+          passwordHashToUse,
+          createdRole,
+          initialPlan,
+          initialSource,
+          nowIso,
+          nowIso
+        );
+
+        if (isBootstrap) {
+          const tables = ['clients', 'entries', 'expenses', 'sender_rules', 'action_log', 'reconcile_proposals'] as const;
+          for (const table of tables) {
+            const res = db
+              .prepare(`UPDATE ${table} SET user_id = ? WHERE user_id = ?`)
+              .run(newUserId, DEFAULT_USER_ID);
+            migratedRecords += Number(res.changes ?? 0);
+          }
+        }
+
+        db.prepare(
+          `
+          INSERT INTO telegram_identities (
+            telegram_id, user_id, telegram_username, first_name, tg_chat_id, linked_at, notifications_enabled
+          ) VALUES (?, ?, ?, ?, ?, ?, 1)
+          `
+        ).run(telegramId, newUserId, cleanTgUsername, cleanFirstName, tgChatId, nowIso);
+
+        resolvedUserId = newUserId;
+        created = true;
+      }
+
+      db.exec('COMMIT');
+    } catch (err) {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
+      throw err;
+    }
+
+    const userRow = db.prepare('SELECT * FROM users WHERE id = ?').get(resolvedUserId) as unknown as UserRow;
+    const normalizedTgUser = normalizeUser(userRow, config);
+    const tgQuotas = getAccountQuotas(normalizedTgUser, config);
+    const prevTokens = [getCookie(c, SESSION_COOKIE_NAME), extractBearerToken(c)].filter(
+      (token): token is string => Boolean(token)
+    );
+    const session = createSession(
+      db,
+      resolvedUserId,
+      c.req.header('user-agent') ?? null,
+      prevTokens,
+      tgQuotas.maxDevices
+    );
+    setSessionCookie(c, session.rawToken, config);
+
+    return c.json(
+      {
+        user: normalizedTgUser,
+        passkeyCount: getUserPasskeyCount(db, resolvedUserId),
+        telegramLink: getTelegramLinkForUser(db, resolvedUserId),
+        created,
+        migratedRecords,
+        ...(wantsBearerSession(c) ? { sessionToken: session.rawToken } : {})
+      },
+      created ? 201 : 200
+    );
+  });
+
+  app.post('/api/telegram/webhook', async (c) => {
+    const expectedSecret = config.telegramWebhookSecret;
+    const providedSecret = c.req.header('x-telegram-bot-api-secret-token') ?? '';
+    if (!expectedSecret || !providedSecret) {
+      return c.json({ error: 'Forbidden' }, 403);
+    }
+
+    const expBuf = Buffer.from(expectedSecret, 'utf8');
+    const provBuf = Buffer.from(providedSecret, 'utf8');
+    if (expBuf.length !== provBuf.length || !crypto.timingSafeEqual(expBuf, provBuf)) {
+      return c.json({ error: 'Forbidden' }, 403);
+    }
+
+    let update: {
+      message?: {
+        chat?: { id?: number | string; type?: string };
+        from?: { id?: number | string; username?: string; first_name?: string };
+        text?: string;
+      };
+      callback_query?: {
+        id?: string;
+        data?: string;
+        from?: { id?: number | string; username?: string; first_name?: string };
+        message?: { message_id?: number; chat?: { id?: number | string; type?: string } };
+      };
+    };
+
+    try {
+      update = (await c.req.json()) as typeof update;
+    } catch {
+      return c.json({ error: 'Invalid JSON body' }, 400);
+    }
+
+    const openAppMarkup: TelegramInlineKeyboardMarkup | undefined =
+      config.publicOrigin && config.publicOrigin.startsWith('https://')
+        ? {
+            inline_keyboard: [[{ text: 'Открыть IncomeCheck', url: config.publicOrigin }]]
+          }
+        : undefined;
+
+    const respondSendMessage = async (
+      chatId: string,
+      text: string,
+      replyMarkup?: TelegramInlineKeyboardMarkup
+    ) => {
+      if (injectedTelegramBotApi) {
+        await injectedTelegramBotApi.sendMessage(chatId, text, { replyMarkup });
+      }
+      return c.json({
+        method: 'sendMessage',
+        chat_id: chatId,
+        text,
+        disable_web_page_preview: true,
+        ...(replyMarkup ? { reply_markup: replyMarkup } : {})
+      });
+    };
+
+    const respondEditOrAnswer = async (input: {
+      cbId: string;
+      toastText: string;
+      chatId: string;
+      messageId?: number;
+      editedText?: string;
+      replyMarkup?: TelegramInlineKeyboardMarkup;
+    }) => {
+      if (injectedTelegramBotApi) {
+        await injectedTelegramBotApi.answerCallbackQuery(input.cbId, input.toastText);
+        if (input.messageId !== undefined && input.editedText) {
+          await injectedTelegramBotApi.editMessageText(
+            input.chatId,
+            input.messageId,
+            input.editedText,
+            { replyMarkup: input.replyMarkup }
+          );
+        }
+      }
+      if (input.messageId !== undefined && input.editedText) {
+        return c.json({
+          method: 'editMessageText',
+          chat_id: input.chatId,
+          message_id: input.messageId,
+          text: input.editedText,
+          disable_web_page_preview: true,
+          reply_markup: input.replyMarkup ?? { inline_keyboard: [] }
+        });
+      }
+      return c.json({
+        method: 'answerCallbackQuery',
+        callback_query_id: input.cbId,
+        text: input.toastText
+      });
+    };
+
+    const nowIso = new Date().toISOString();
+
+    if (update.message && update.message.chat?.id !== undefined) {
+      const chatType = update.message.chat.type;
+      if (chatType && chatType !== 'private') {
+        return c.json({ ok: true });
+      }
+
+      const chatId = String(update.message.chat.id);
+      const text = (update.message.text ?? '').trim();
+
+      const authMatch = text.match(/^\/start(?:@[a-zA-Z0-9_]+)?\s+auth_([a-fA-F0-9]{32})$/);
+      if (authMatch) {
+        const stateToken = authMatch[1].toLowerCase();
+        const row = db
+          .prepare('SELECT * FROM telegram_bot_auth_challenges WHERE challenge_hash = ?')
+          .get(sha256Hex(stateToken)) as unknown as TelegramBotAuthChallengeRow | undefined;
+
+        if (!row || row.status !== 'pending' || row.expires_at <= nowIso) {
+          return respondSendMessage(
+            chatId,
+            'Ссылка входа устарела или уже использована. Запросите вход заново в IncomeCheck.',
+            openAppMarkup
+          );
+        }
+
+        const isLink = row.mode === 'link';
+        const device = (row.device_label || 'Устройство').slice(0, 80);
+        const timeStr = formatBotTimestamp();
+        const promptText = isLink
+          ? `Привязка Telegram к IncomeCheck\n\nУстройство: ${device}\nВремя: ${timeStr}\n\nПодтвердите привязку этого аккаунта:`
+          : `Запрос входа в IncomeCheck\n\nУстройство: ${device}\nВремя: ${timeStr}\n\nПодтвердите, что это вы:`;
+
+        return respondSendMessage(chatId, promptText, {
+          inline_keyboard: [
+            [
+              {
+                text: isLink ? 'Да, привязать к IncomeCheck' : 'Да, войти в IncomeCheck',
+                callback_data: `approve:${row.state_token}`
+              }
+            ],
+            [
+              {
+                text: 'Нет, это не я',
+                callback_data: `deny:${row.state_token}`
+              }
+            ]
+          ]
+        });
+      }
+
+      if (/^\/(start|login|help)(?:@[a-zA-Z0-9_]+)?(?:\s|$)/i.test(text)) {
+        return respondSendMessage(
+          chatId,
+          'Привет! Это бот входа и напоминаний IncomeCheck.\n\nЧтобы войти или привязать аккаунт, нажмите "Войти через Telegram" в IncomeCheck и подтвердите запрос здесь.',
+          openAppMarkup
+        );
+      }
+
+      return c.json({ ok: true });
+    }
+
+    if (update.callback_query && update.callback_query.id && update.callback_query.from?.id !== undefined) {
+      const cb = update.callback_query;
+      const cbId = String(cb.id);
+      const data = (cb.data ?? '').trim();
+      const chatId =
+        cb.message?.chat?.id !== undefined ? String(cb.message.chat.id) : String(cb.from!.id);
+      const messageId =
+        typeof cb.message?.message_id === 'number' ? cb.message.message_id : undefined;
+
+      const cbMatch = data.match(/^(approve|deny):([a-fA-F0-9]{32})$/);
+      if (!cbMatch) {
+        return respondEditOrAnswer({
+          cbId,
+          toastText: 'Неизвестная команда',
+          chatId
+        });
+      }
+
+      const action = cbMatch[1] as 'approve' | 'deny';
+      const stateToken = cbMatch[2].toLowerCase();
+      const row = db
+        .prepare('SELECT * FROM telegram_bot_auth_challenges WHERE challenge_hash = ?')
+        .get(sha256Hex(stateToken)) as unknown as TelegramBotAuthChallengeRow | undefined;
+
+      if (!row || row.status !== 'pending' || row.expires_at <= nowIso) {
+        return respondEditOrAnswer({
+          cbId,
+          toastText: 'Запрос устарел или уже обработан',
+          chatId,
+          messageId,
+          editedText: 'Запрос входа устарел или уже обработан.'
+        });
+      }
+
+      const tgUserId = String(cb.from!.id);
+      const tgUsername = cb.from!.username?.trim().replace(/^@/, '').slice(0, 64) || null;
+      const tgFirstName = cb.from!.first_name?.trim().slice(0, 128) || null;
+      const nextStatus = action === 'approve' ? 'confirmed' : 'cancelled';
+
+      const upd = db
+        .prepare(
+          `
+          UPDATE telegram_bot_auth_challenges
+          SET status = ?, tg_user_id = ?, tg_username = ?, tg_first_name = ?, tg_chat_id = ?
+          WHERE id = ? AND status = 'pending' AND expires_at > ?
+          `
+        )
+        .run(nextStatus, tgUserId, tgUsername, tgFirstName, chatId, row.id, nowIso);
+
+      if (Number(upd.changes ?? 0) !== 1) {
+        return respondEditOrAnswer({
+          cbId,
+          toastText: 'Запрос уже обработан',
+          chatId
+        });
+      }
+
+      if (action === 'approve') {
+        const confirmedText =
+          row.mode === 'link'
+            ? 'Привязка подтверждена. Вернитесь в IncomeCheck.'
+            : 'Вход подтвержден. Вернитесь в IncomeCheck.';
+        return respondEditOrAnswer({
+          cbId,
+          toastText: 'Подтверждено',
+          chatId,
+          messageId,
+          editedText: confirmedText,
+          replyMarkup: openAppMarkup
+        });
+      }
+
+      return respondEditOrAnswer({
+        cbId,
+        toastText: 'Вход отменен',
+        chatId,
+        messageId,
+        editedText: 'Вход отменен.'
+      });
+    }
+
+    return c.json({ ok: true });
   });
 
   app.delete('/api/auth/telegram/link', (c) => {
@@ -4634,6 +5354,10 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
   app.get('/delete-account/', (c) => {
     return c.body(renderDeleteAccountPageHtml(), 200, PUBLIC_PAGE_HEADERS);
   });
+
+  // Legacy intermediate Telegram browser bridge removed in v0.9.2 (Variant 1A uses bot deep-link)
+  app.get('/auth/telegram/app', (c) => c.redirect('/', 302));
+  app.get('/auth/telegram/app/callback', (c) => c.redirect('/', 302));
 
   // Optional built SPA static hosting (ideal for single-process VPS deploy)
   const resolvedStaticDir =

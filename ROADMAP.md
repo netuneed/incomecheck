@@ -75,10 +75,15 @@
 - [x] **Отдельное меню `Клиенты`**: 5-я прозрачная иконка в `BottomDock`, экран `ClientsView` (поиск, `+ Клиент`, `Из книги` через OLED-дисклеймер и `ACTION_PICK`, плоские карточки с активным долгом), OLED-шторка клиента (`Позвонить`, `Telegram`, `Напомнить`, активные и оплаченные чеки, `+ Навесить долг / чек` -> `QuickAddSheet` с клиентом), компактный переход `Клиенты -> Открыть` в Настройках
 - [x] **Обязательные требования магазинов**: удаление аккаунта и данных в Настройках (`DELETE /api/account` в одной транзакции SQLite) + публичная веб-страница `/delete-account`, публичная Политика конфиденциальности `/privacy` (152-ФЗ РФ + `Data safety`), ручной экспорт `JSON`/`CSV` (`GET /api/export`), чек-лист подготовки в `docs/RUSTORE_RELEASE.md`
 - [x] Единая версия `0.9.0` (`versionCode 9`), `51/51` тестов, `as-defender` -> `SHIP`, слепой критик -> `PASS`, подписанный `direct` APK и чистый `play` AAB, выкладка на VPS
-- [x] Подключить живого Telegram-бота (`@BotFather`, `/setdomain <PUBLIC_HOST>`, `TELEGRAM_BOT_TOKEN` и `TELEGRAM_BOT_USERNAME` в секретном env-файле вне Git, `/api/auth/status` -> `telegram.enabled: true`)
-  - [ ] `(!)` Проверить вход через Telegram в 1 тап в вебе и через Custom Tab (`incomecheck://auth/telegram`) с телефона + утренние напоминания
+- [x] Подключить живого Telegram-бота (`@BotFather`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME` и `TELEGRAM_WEBHOOK_SECRET` в секретном env-файле вне Git, `/api/auth/status` -> `telegram.enabled: true`)
 - [ ] Нативный отпечаток пальца Android (`BiometricPrompt` + Android Keystore / `EncryptedSharedPreferences`, работает офлайн)
 - [ ] **Публикация бесплатной беты в RuStore**: аккаунт через VK ID + Госуслуги (физлицо/самозанятый), карточка до 4000 знаков, иконка `512x512`, демо-скриншоты, ссылка `/privacy`, чистый подписанный APK (модерация до 7 дней)
+
+## `v0.9.2` - Вход через Telegram-бота (QR + AyuGram), Desktop Web и чистые публичные страницы - Готово
+- [x] **Вариант 1А - единая авторизация и привязка через бота (PKCE + webhook, без виджета и промежуточной браузерной страницы)**: таблица `telegram_bot_auth_challenges`, маршруты `/api/auth/telegram/bot/start`, `/poll`, `/exchange`, `/api/telegram/webhook` с обязательной проверкой `X-Telegram-Bot-Api-Secret-Token`, сохранение `tg_chat_id` для будущих напоминаний, прямой запуск Telegram / AyuGram на Android и локальный SVG QR-код на ПК/вебе
+- [x] **Вариант 2А - адаптивный Desktop Web (`>= 1024px`) в pure OLED `#000000`**: фиксированный левый сайдбар (`240px`, круглоточечный логотип `IncomeCheck`, 5 пунктов, `+ Income`), 2-колоночный Dashboard (`EXPENSES` + `WAITING FOR PAYMENT`), split-view в `Клиенты` и `История`, центрированные OLED-диалоги (`440-540px`, скругление `40px`) при полном сохранении мобильной раскладки `< 1024px`
+- [x] **Обновленные `/privacy` и `/delete-account`**: убрана зеленая точка, добавлен светящийся круглоточечный SVG-логотип `IncomeCheck` и бесшовная верхняя аура в стиле `DESIGN.md`
+- [x] Единая версия `0.9.2` (`versionCode 11`), `59/59` тестов, `as-defender` -> `SHIP`, слепой критик (`390x844` + `1440x900`) -> `PASS`, живой Telegram webhook, подписанный `direct` APK и чистый `play` AAB, GitHub Release `v0.9.2`
 
 ## `v1.0.0` - Большой публичный релиз - Главная цель
 - [ ] Публичный релиз на **GitHub** (`AGPL-3.0`, тег `v1.0.0`, GitHub Releases с подписанным `direct` APK и рабочей системой обновлений поверх старой версии)

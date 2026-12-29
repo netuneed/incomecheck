@@ -45,6 +45,7 @@ import {
   setHapticMode,
   subscribeNativeNetwork
 } from './lib/nativeBridge';
+import { useIsDesktop } from './lib/useIsDesktop';
 import { trackAnonymousEvent } from './lib/telemetry';
 import {
   applyOfflineOpToDashboard,
@@ -98,6 +99,7 @@ import { WaitingListCard } from './components/WaitingListCard';
 import { HistoryView } from './components/HistoryView';
 import { ClientsView } from './components/ClientsView';
 import { BottomDock } from './components/BottomDock';
+import { DesktopSidebar } from './components/DesktopSidebar';
 import { SettingsSheet } from './components/SettingsSheet';
 import { ExpensesSheet } from './components/ExpensesSheet';
 import { CalendarSheet } from './components/CalendarSheet';
@@ -215,6 +217,7 @@ export function App() {
   const [pinLocked, setPinLocked] = useState(false);
   const [initialInviteCode] = useState<string>(readInviteFromUrl);
   const [authOfflineHint, setAuthOfflineHint] = useState<string | null>(null);
+  const isDesktop = useIsDesktop();
 
   const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
   const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false);
@@ -1415,7 +1418,41 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="app-viewport" vaul-drawer-wrapper="">
+      <DesktopSidebar
+        activeTab={activeTab}
+        calendarOpen={calendarOpen}
+        settingsOpen={settingsOpen}
+        theme={prefs.theme}
+        user={authUser}
+        dict={dict}
+        onSelectTab={(tab) => {
+          closeAllSheets();
+          if (tab !== activeTab) {
+            triggerHeroPulse(0.95, tab === 'home' ? 0.35 : 0.65);
+          }
+          setActiveTab(tab);
+        }}
+        onToggleCalendar={() => {
+          const next = !calendarOpen;
+          closeAllSheets();
+          setCalendarOpen(next);
+        }}
+        onToggleSettings={() => {
+          const next = !settingsOpen;
+          closeAllSheets();
+          setSettingsOpen(next);
+        }}
+        onAddIncome={() => {
+          closeAllSheets();
+          setQuickAddInitialClient(null);
+          setQuickAddInitialStatus('received');
+          triggerHeroPulse(1.35, 0.5);
+          setAddOpen(true);
+        }}
+        onWavePulse={(relX) => triggerHeroPulse(1.35, relX)}
+      />
+
+      <div className="app-viewport has-desktop-sidebar" vaul-drawer-wrapper="">
         {isScrollListView ? <div className="history-top-aura" aria-hidden="true" /> : null}
         <main
           className={`app-frame${showOfflinePill ? ' has-offline-pill' : ''}${isScrollListView ? ' is-history-view' : ''}`}
@@ -1587,8 +1624,12 @@ export function App() {
                     <HistoryView
                       entries={dashboard?.receivedEntries ?? []}
                       receivedTotal={dashboard?.receivedTotal ?? 0}
+                      theme={prefs.theme}
+                      isDesktop={isDesktop}
                       dict={dict}
                       onSelectEntry={(entry) => setPartialEntry(entry)}
+                      onReopenEntry={handleReopenEntry}
+                      onDeleteEntry={handleDeleteEntry}
                     />
                   </motion.div>
                 ) : (
@@ -1604,6 +1645,7 @@ export function App() {
                       pendingEntries={dashboard?.pendingEntries ?? []}
                       receivedEntries={dashboard?.receivedEntries ?? []}
                       isOnline={isOnline}
+                      isDesktop={isDesktop}
                       keyboardOpen={keyboardOpen}
                       dict={dict}
                       onCreateClient={handleCreateClient}
