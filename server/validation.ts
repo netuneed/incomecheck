@@ -335,3 +335,11 @@ export const telemetryEventSchema = z.object({
 export const undoSchema = z.object({
   actionId: z.string().trim().min(1).optional()
 });
+
+export const deleteAccountSchema = z.object({
+  password: z.string().min(1).max(128).optional(),
+  confirmText: z.string().trim().max(40).optional(),
+  confirmSession: z.boolean().optional()
+});
+
+export const exportFormatSchema = z.enum(['json', 'csv']);

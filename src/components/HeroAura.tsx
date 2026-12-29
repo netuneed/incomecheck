@@ -10,9 +10,8 @@ interface HeroAuraProps {
   paused?: boolean;
 }
 
-const TARGET_FPS = 26;
-const FRAME_INTERVAL_MS = 1000 / TARGET_FPS;
-const IDLE_SLEEP_MS = 10_000;
+const TARGET_FPS = 28;
+const FRAME_INTERVAL_MS = Math.round(1000 / TARGET_FPS);
 
 interface CachedWaveGradients {
   axis: CanvasGradient;
@@ -23,8 +22,9 @@ interface CachedWaveGradients {
 }
 
 /**
- * Optimized Hero motion layer (26 FPS cap, zero ctx.shadowBlur, cached gradients,
- * auto-sleep after 10s idle, pauses on document.hidden or open sheets).
+ * Continuous low-overhead Hero motion layer (~29 FPS cap, zero ctx.shadowBlur,
+ * cached gradients, pauses ONLY when tab is hidden, a sheet/menu is open, or
+ * prefers-reduced-motion: reduce is active).
  */
 export function HeroAura({
   mode,
@@ -71,15 +71,37 @@ export function HeroAura({
     let height = 0;
     let waveGradients: CachedWaveGradients | null = null;
     let silkGradients: CanvasGradient[] = [];
+    let waveXs: Float32Array = new Float32Array(0);
+    let waveUs: Float32Array = new Float32Array(0);
+    let waveEnvelopes: Float32Array = new Float32Array(0);
+
+    const WAVE_STEP = 6;
+
+    const buildWaveLut = () => {
+      const count = Math.ceil(width / WAVE_STEP) + 1;
+      const xs = new Float32Array(count);
+      const us = new Float32Array(count);
+      const envs = new Float32Array(count);
+      for (let idx = 0; idx < count; idx += 1) {
+        const x = Math.min(width, idx * WAVE_STEP);
+        const u = width > 0 ? x / width : 0;
+        xs[idx] = x;
+        us[idx] = u;
+        envs[idx] = Math.pow(Math.sin(u * Math.PI), 0.7);
+      }
+      waveXs = xs;
+      waveUs = us;
+      waveEnvelopes = envs;
+    };
 
     const buildWaveGradients = () => {
       const isSwiss = theme === 'swiss';
       const midY = height * 0.5;
       const axis = ctx.createLinearGradient(0, midY, width, midY);
       axis.addColorStop(0, 'rgba(230, 215, 168, 0)');
-      axis.addColorStop(0.14, isSwiss ? 'rgba(239, 236, 228, 0.14)' : 'rgba(230, 215, 168, 0.18)');
-      axis.addColorStop(0.5, isSwiss ? 'rgba(239, 236, 228, 0.36)' : 'rgba(230, 215, 168, 0.36)');
-      axis.addColorStop(0.86, isSwiss ? 'rgba(239, 236, 228, 0.14)' : 'rgba(230, 215, 168, 0.18)');
+      axis.addColorStop(0.14, isSwiss ? 'rgba(239, 236, 228, 0.16)' : 'rgba(230, 215, 168, 0.2)');
+      axis.addColorStop(0.5, isSwiss ? 'rgba(239, 236, 228, 0.4)' : 'rgba(245, 234, 198, 0.44)');
+      axis.addColorStop(0.86, isSwiss ? 'rgba(239, 236, 228, 0.16)' : 'rgba(230, 215, 168, 0.2)');
       axis.addColorStop(1, 'rgba(230, 215, 168, 0)');
 
       const ribbonSpecs = isSwiss
@@ -87,25 +109,25 @@ export function HeroAura({
             {
               colors: [
                 'rgba(255, 85, 0, 0)',
-                'rgba(255, 85, 0, 0.72)',
-                'rgba(239, 236, 228, 0.92)',
-                'rgba(255, 85, 0, 0.72)',
+                'rgba(255, 85, 0, 0.78)',
+                'rgba(239, 236, 228, 0.95)',
+                'rgba(255, 85, 0, 0.78)',
                 'rgba(255, 85, 0, 0)'
               ],
               glow: [
                 'rgba(255, 85, 0, 0)',
-                'rgba(255, 85, 0, 0.14)',
-                'rgba(255, 85, 0, 0.24)',
-                'rgba(255, 85, 0, 0.14)',
+                'rgba(255, 85, 0, 0.16)',
+                'rgba(255, 85, 0, 0.28)',
+                'rgba(255, 85, 0, 0.16)',
                 'rgba(255, 85, 0, 0)'
               ]
             },
             {
               colors: [
                 'rgba(239, 236, 228, 0)',
-                'rgba(239, 236, 228, 0.36)',
-                'rgba(239, 236, 228, 0.54)',
-                'rgba(239, 236, 228, 0.36)',
+                'rgba(239, 236, 228, 0.4)',
+                'rgba(239, 236, 228, 0.6)',
+                'rgba(239, 236, 228, 0.4)',
                 'rgba(239, 236, 228, 0)'
               ],
               glow: null
@@ -113,43 +135,46 @@ export function HeroAura({
           ]
         : [
             {
+              // Primary luminous champagne-gold ribbon matching variant_v6_true_veri_palette
               colors: [
                 'rgba(230, 215, 168, 0)',
-                'rgba(230, 215, 168, 0.65)',
-                'rgba(255, 251, 240, 0.98)',
-                'rgba(230, 215, 168, 0.65)',
+                'rgba(232, 214, 158, 0.76)',
+                'rgba(255, 250, 232, 1)',
+                'rgba(232, 214, 158, 0.76)',
                 'rgba(230, 215, 168, 0)'
               ],
               glow: [
                 'rgba(230, 215, 168, 0)',
-                'rgba(230, 215, 168, 0.12)',
-                'rgba(230, 215, 168, 0.24)',
-                'rgba(230, 215, 168, 0.12)',
+                'rgba(230, 210, 152, 0.16)',
+                'rgba(248, 234, 188, 0.32)',
+                'rgba(230, 210, 152, 0.16)',
                 'rgba(230, 215, 168, 0)'
               ]
             },
             {
+              // Counter-flowing champagne-pearl ribbon with soft translucent glow
               colors: [
                 'rgba(255, 255, 255, 0)',
-                'rgba(230, 215, 168, 0.3)',
-                'rgba(255, 255, 255, 0.62)',
-                'rgba(230, 215, 168, 0.3)',
+                'rgba(230, 215, 168, 0.4)',
+                'rgba(255, 252, 242, 0.72)',
+                'rgba(230, 215, 168, 0.4)',
                 'rgba(255, 255, 255, 0)'
               ],
               glow: [
-                'rgba(138, 185, 158, 0)',
-                'rgba(138, 185, 158, 0.08)',
-                'rgba(138, 185, 158, 0.14)',
-                'rgba(138, 185, 158, 0.08)',
-                'rgba(138, 185, 158, 0)'
+                'rgba(230, 215, 168, 0)',
+                'rgba(230, 215, 168, 0.08)',
+                'rgba(230, 215, 168, 0.16)',
+                'rgba(230, 215, 168, 0.08)',
+                'rgba(230, 215, 168, 0)'
               ]
             },
             {
+              // Delicate warm silk filament weaving gently across the center
               colors: [
                 'rgba(230, 215, 168, 0)',
-                'rgba(230, 215, 168, 0.16)',
-                'rgba(255, 255, 255, 0.3)',
-                'rgba(230, 215, 168, 0.16)',
+                'rgba(230, 215, 168, 0.24)',
+                'rgba(246, 236, 206, 0.44)',
+                'rgba(230, 215, 168, 0.24)',
                 'rgba(230, 215, 168, 0)'
               ],
               glow: null
@@ -159,9 +184,9 @@ export function HeroAura({
       const ribbons = ribbonSpecs.map((spec) => {
         const stroke = ctx.createLinearGradient(0, 0, width, 0);
         stroke.addColorStop(0, spec.colors[0]);
-        stroke.addColorStop(0.1, spec.colors[1]);
+        stroke.addColorStop(0.11, spec.colors[1]);
         stroke.addColorStop(0.5, spec.colors[2]);
-        stroke.addColorStop(0.9, spec.colors[3]);
+        stroke.addColorStop(0.89, spec.colors[3]);
         stroke.addColorStop(1, spec.colors[4]);
 
         let glow: CanvasGradient | null = null;
@@ -209,10 +234,10 @@ export function HeroAura({
     };
 
     let rafId = 0;
+    let timerId = 0;
     let disposed = false;
     let phaseTime = 0;
     let lastDrawTime = performance.now();
-    let lastActivityAt = lastDrawTime;
 
     const drawWaves = (t: number, dt: number) => {
       if (!waveGradients) buildWaveGradients();
@@ -229,20 +254,61 @@ export function HeroAura({
         pointerRef.current.energy = 0;
       }
 
-      const boost = 1 + energy * 0.52;
+      const breath = 1 + Math.sin(t * 0.72) * 0.075;
+      const boost = (1 + energy * 0.48) * breath;
       const phaseExtra = pointerRef.current.phaseKick;
       const midY = height * 0.5;
       const baseScale = Math.min(1, height / 64);
 
       const ribbons = isSwiss
         ? [
-            { amp: 20 * baseScale * boost, cycles: 3.3, speed: 0.9, phase: 0.2 + phaseExtra, lineWidth: 1.5 + energy * 0.45, hasGlow: energy > 0.08 },
-            { amp: 16 * baseScale * boost, cycles: 2.8, speed: -0.7, phase: 2.0 - phaseExtra * 0.75, lineWidth: 1.1 + energy * 0.2, hasGlow: false }
+            {
+              amp: 20.5 * baseScale * boost,
+              cycles: 3.25,
+              speed: 0.95,
+              phase: 0.25 + phaseExtra,
+              lineWidth: 1.65 + energy * 0.45,
+              hasGlow: true,
+              glowMul: 3.6
+            },
+            {
+              amp: 16 * baseScale * boost,
+              cycles: 2.8,
+              speed: -0.74,
+              phase: 2.05 - phaseExtra * 0.75,
+              lineWidth: 1.15 + energy * 0.2,
+              hasGlow: false,
+              glowMul: 2.6
+            }
           ]
         : [
-            { amp: 21 * baseScale * boost, cycles: 3.35, speed: 0.85, phase: 0.35 + phaseExtra, lineWidth: 1.65 + energy * 0.55, hasGlow: true },
-            { amp: 18.5 * baseScale * boost, cycles: 2.95, speed: -0.68, phase: 2.45 - phaseExtra * 0.72, lineWidth: 1.15 + energy * 0.32, hasGlow: energy > 0.1 },
-            { amp: 11 * baseScale * boost, cycles: 3.85, speed: 0.48, phase: 4.1 + phaseExtra * 0.45, lineWidth: 0.85 + energy * 0.2, hasGlow: false }
+            {
+              amp: 21.5 * baseScale * boost,
+              cycles: 3.3,
+              speed: 0.92,
+              phase: 0.35 + phaseExtra,
+              lineWidth: 1.78 + energy * 0.52,
+              hasGlow: true,
+              glowMul: 4.1
+            },
+            {
+              amp: 18.5 * baseScale * boost,
+              cycles: 2.9,
+              speed: -0.74,
+              phase: 2.45 - phaseExtra * 0.72,
+              lineWidth: 1.2 + energy * 0.3,
+              hasGlow: true,
+              glowMul: 3.2
+            },
+            {
+              amp: 12 * baseScale * boost,
+              cycles: 3.8,
+              speed: 0.54,
+              phase: 4.15 + phaseExtra * 0.45,
+              lineWidth: 0.92 + energy * 0.2,
+              hasGlow: false,
+              glowMul: 2.5
+            }
           ];
 
       // Subtle central horizon filament (cached gradient, zero shadowBlur)
@@ -250,36 +316,42 @@ export function HeroAura({
       ctx.moveTo(0, midY);
       ctx.lineTo(width, midY);
       ctx.strokeStyle = waveGradients.axis;
-      ctx.lineWidth = 0.85 + energy * 0.3;
+      ctx.lineWidth = 0.9 + energy * 0.3;
       ctx.stroke();
 
       const maxSafeAmp = Math.max(5, midY - 4.5);
-      const step = 4;
+      const sampleCount = waveXs.length;
 
       for (let i = 0; i < ribbons.length; i += 1) {
         const r = ribbons[i];
         const grads = waveGradients.ribbons[i];
         if (!grads) continue;
 
+        const freq1 = Math.PI * 2 * r.cycles;
+        const phase1 = t * r.speed + r.phase;
+        const freq2 = Math.PI * 2 * (r.cycles * 0.56);
+        const phase2 = -t * r.speed * 0.52 + r.phase * 1.35;
+
         ctx.beginPath();
-        for (let x = 0; x <= width; x += step) {
-          const u = x / width;
-          const envelope = Math.pow(Math.sin(u * Math.PI), 0.72);
-          const pointerProximity = energy > 0 ? Math.exp(-Math.pow((u - focusX) * 3.8, 2)) * energy : 0;
+        for (let idx = 0; idx < sampleCount; idx += 1) {
+          const x = waveXs[idx];
+          const u = waveUs[idx];
+          const envelope = waveEnvelopes[idx];
+          const pointerProximity =
+            energy > 0 ? Math.exp(-Math.pow((u - focusX) * 3.8, 2)) * energy : 0;
           const clampedAmp = Math.min(maxSafeAmp, r.amp + pointerProximity * 8.0 * baseScale);
-          const wave =
-            Math.sin(u * Math.PI * 2 * r.cycles + t * r.speed + r.phase) *
-            clampedAmp *
-            envelope;
+          const primaryWave = Math.sin(u * freq1 + phase1);
+          const harmonicWave = Math.sin(u * freq2 + phase2);
+          const wave = (primaryWave * 0.86 + harmonicWave * 0.14) * clampedAmp * envelope;
           const y = midY + wave;
-          if (x === 0) ctx.moveTo(x, y);
+          if (idx === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         }
 
-        // Soft wide low-alpha underlay replaces expensive ctx.shadowBlur (0 GPU blur cost)
+        // Wide low-alpha underlay replicates smooth golden glow with zero ctx.shadowBlur CPU burn
         if (r.hasGlow && grads.glow) {
           ctx.strokeStyle = grads.glow;
-          ctx.lineWidth = r.lineWidth * (3.2 + energy * 0.8);
+          ctx.lineWidth = r.lineWidth * (r.glowMul + energy * 0.75);
           ctx.stroke();
         }
 
@@ -363,51 +435,52 @@ export function HeroAura({
     };
 
     const stopLoop = () => {
+      if (timerId !== 0) {
+        window.clearTimeout(timerId);
+        timerId = 0;
+      }
       if (rafId !== 0) {
         window.cancelAnimationFrame(rafId);
         rafId = 0;
       }
     };
 
-    const renderLoop = (now: number) => {
-      if (disposed) {
-        rafId = 0;
+    const scheduleNextFrame = () => {
+      if (disposed || reducedMotion || document.visibilityState === 'hidden' || pausedRef.current) {
         return;
       }
-      if (document.visibilityState === 'hidden' || pausedRef.current) {
-        rafId = 0;
+      // Pace ticks via setTimeout so 120Hz Android displays do not wake RenderThread/Viz at 120 FPS
+      timerId = window.setTimeout(() => {
+        timerId = 0;
+        if (disposed || reducedMotion || document.visibilityState === 'hidden' || pausedRef.current) {
+          return;
+        }
+        rafId = window.requestAnimationFrame(renderLoop);
+      }, FRAME_INTERVAL_MS);
+    };
+
+    const renderLoop = (now: number) => {
+      rafId = 0;
+      if (disposed || document.visibilityState === 'hidden' || pausedRef.current) {
         return;
       }
 
       const elapsedSinceDraw = now - lastDrawTime;
-      if (elapsedSinceDraw >= FRAME_INTERVAL_MS) {
-        const dt = Math.min(0.08, elapsedSinceDraw / 1000);
-        lastDrawTime = now;
-        if (!reducedMotion) {
-          phaseTime += dt;
-        }
-        drawCurrentFrame(reducedMotion ? 0 : dt);
+      const dt = Math.min(0.08, Math.max(0.016, elapsedSinceDraw / 1000));
+      lastDrawTime = now;
+      if (!reducedMotion) {
+        phaseTime += dt;
       }
+      drawCurrentFrame(reducedMotion ? 0 : dt);
 
-      if (reducedMotion) {
-        rafId = 0;
-        return;
+      if (!reducedMotion) {
+        scheduleNextFrame();
       }
-
-      // Auto-sleep after 10 seconds of inactivity once any pulse energy has settled
-      const idleDuration = now - lastActivityAt;
-      if (idleDuration >= IDLE_SLEEP_MS && pointerRef.current.energy <= 0.004) {
-        rafId = 0;
-        return;
-      }
-
-      rafId = window.requestAnimationFrame(renderLoop);
     };
 
     const startOrWake = () => {
       if (disposed) return;
       const now = performance.now();
-      lastActivityAt = now;
       if (document.visibilityState === 'hidden' || pausedRef.current) {
         stopLoop();
         return;
@@ -416,7 +489,7 @@ export function HeroAura({
         drawCurrentFrame(0);
         return;
       }
-      if (rafId === 0) {
+      if (rafId === 0 && timerId === 0) {
         lastDrawTime = now - FRAME_INTERVAL_MS;
         rafId = window.requestAnimationFrame(renderLoop);
       }
@@ -427,7 +500,7 @@ export function HeroAura({
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       width = Math.max(1, rect.width);
       height = Math.max(1, rect.height);
       const nextW = Math.floor(width * dpr);
@@ -437,6 +510,7 @@ export function HeroAura({
         canvas.height = nextH;
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      buildWaveLut();
       rebuildGradients();
       drawCurrentFrame(0);
     };
@@ -459,18 +533,11 @@ export function HeroAura({
       }
     };
 
-    const onGlobalWake = () => {
-      if (!pausedRef.current && document.visibilityState !== 'hidden') {
-        startOrWake();
-      }
-    };
-
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
     motionQuery.addEventListener('change', onMotionChange);
     document.addEventListener('visibilitychange', onVisibilityChange);
-    window.addEventListener('pointerdown', onGlobalWake, { passive: true });
 
     startOrWake();
 
@@ -481,7 +548,6 @@ export function HeroAura({
       ro.disconnect();
       motionQuery.removeEventListener('change', onMotionChange);
       document.removeEventListener('visibilitychange', onVisibilityChange);
-      window.removeEventListener('pointerdown', onGlobalWake);
     };
   }, [mode, theme]);
 

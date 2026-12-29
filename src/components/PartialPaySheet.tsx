@@ -521,6 +521,8 @@ export function PartialPaySheet({
                             <DotMatrixText
                               text={payDotsText}
                               className={parsedPay > 0 ? 'velvet-dot-amount' : 'velvet-dot-amount is-placeholder'}
+                              shimmer
+                              paused={!entry}
                             />
                           ) : (
                             <span
@@ -711,6 +713,8 @@ export function PartialPaySheet({
                                   ? 'velvet-dot-amount'
                                   : 'velvet-dot-amount is-placeholder'
                               }
+                              shimmer
+                              paused={!entry}
                             />
                           ) : (
                             <span className="velvet-swiss-amount tabular">{editDotsText}</span>

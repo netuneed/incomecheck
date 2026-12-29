@@ -73,6 +73,7 @@ import {
   normalizeTelegramLink,
   verifyAndConsumeTelegramAuth
 } from './telegramAuth.js';
+import { renderDeleteAccountPageHtml, renderPrivacyPageHtml } from './publicPages.js';
 import { buildReconcilePreview, type ReconcilePreviewItem } from './reconcile.js';
 import {
   createApiTokenSchema,
@@ -82,6 +83,8 @@ import {
   createInviteSchema,
   createLicenseKeySchema,
   createSenderRuleSchema,
+  deleteAccountSchema,
+  exportFormatSchema,
   loginSchema,
   monthQuerySchema,
   passkeyLoginOptionsSchema,
@@ -134,8 +137,27 @@ function isHeavyRoute(reqPath: string): boolean {
     reqPath.startsWith('/api/reconcile') ||
     reqPath === '/api/sync/batch' ||
     reqPath === '/api/export' ||
+    reqPath === '/api/account' ||
     reqPath === '/api/account/delete'
   );
+}
+
+function formatCsvTextCell(raw: string | null | undefined): string {
+  if (raw === null || raw === undefined) return '';
+  let str = String(raw);
+  // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR)
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+function formatCsvNumberCell(raw: number | null | undefined): string {
+  if (raw === null || raw === undefined || !Number.isFinite(raw)) return '';
+  return String(raw);
 }
 
 function isLargeBodyRoute(reqPath: string): boolean {
@@ -847,6 +869,302 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
     }
     clearSessionCookie(c, config);
     return c.json({ ok: true });
+  });
+
+  // ==================== Account Deletion & Manual Export (Store Compliance) ====================
+
+  app.delete('/api/account', async (c) => {
+    const auth = c.get('auth');
+    if (!isInteractiveSession(auth)) {
+      return c.json({ error: 'Interactive session required to delete account' }, 403);
+    }
+
+    let body: unknown = {};
+    const rawText = await c.req.text();
+    if (rawText.trim().length > 0) {
+      try {
+        body = JSON.parse(rawText);
+      } catch {
+        return c.json({ error: 'Invalid JSON body' }, 400);
+      }
+    }
+
+    const parsed = deleteAccountSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json({ error: 'Некорректные данные подтверждения' }, 400);
+    }
+
+    const userId = auth.user.id;
+    const userRow = db
+      .prepare('SELECT * FROM users WHERE id = ?')
+      .get(userId) as unknown as UserRow | undefined;
+
+    if (!userRow) {
+      clearSessionCookie(c, config);
+      return c.json({ error: 'Аккаунт не найден' }, 404);
+    }
+
+    const providedPassword = parsed.data.password;
+    if (providedPassword !== undefined && providedPassword.length > 0) {
+      const valid = await verifyPassword(providedPassword, userRow.password_hash);
+      if (!valid) {
+        return c.json({ error: 'Неверный пароль для подтверждения удаления' }, 403);
+      }
+    } else {
+      const phrase = (parsed.data.confirmText ?? '').trim().toUpperCase();
+      const phraseOk = phrase === 'УДАЛИТЬ' || phrase === 'DELETE';
+      if (!phraseOk && parsed.data.confirmSession !== true) {
+        return c.json(
+          { error: 'Подтвердите удаление паролем или текущей сессией' },
+          400
+        );
+      }
+    }
+
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.prepare(
+        'DELETE FROM expense_payments WHERE expense_id IN (SELECT id FROM expenses WHERE user_id = ?)'
+      ).run(userId);
+      db.prepare('DELETE FROM expenses WHERE user_id = ?').run(userId);
+      db.prepare('DELETE FROM entries WHERE user_id = ?').run(userId);
+      db.prepare('DELETE FROM clients WHERE user_id = ?').run(userId);
+      db.prepare('DELETE FROM sender_rules WHERE user_id = ?').run(userId);
+      db.prepare('DELETE FROM action_log WHERE user_id = ?').run(userId);
+      db.prepare('DELETE FROM reconcile_proposals WHERE user_id = ?').run(userId);
+      db.prepare('DELETE FROM user_notification_preferences WHERE user_id = ?').run(userId);
+      db.prepare('DELETE FROM telegram_identities WHERE user_id = ?').run(userId);
+      db.prepare('DELETE FROM sync_receipts WHERE user_id = ?').run(userId);
+      db.prepare('DELETE FROM api_tokens WHERE user_id = ?').run(userId);
+      db.prepare('DELETE FROM webauthn_challenges WHERE user_id = ?').run(userId);
+      db.prepare('DELETE FROM webauthn_credentials WHERE user_id = ?').run(userId);
+      db.prepare('DELETE FROM invite_codes WHERE created_by = ?').run(userId);
+      db.prepare('DELETE FROM license_keys WHERE created_by = ?').run(userId);
+      db.prepare('UPDATE license_keys SET redeemed_by = NULL WHERE redeemed_by = ?').run(userId);
+      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
+      db.prepare('DELETE FROM users WHERE id = ?').run(userId);
+      db.exec('COMMIT');
+    } catch (err) {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
+      throw err;
+    }
+
+    clearSessionCookie(c, config);
+    return c.json({ deleted: true });
+  });
+
+  app.get('/api/export', (c) => {
+    const auth = c.get('auth');
+    const userId = auth.user.id;
+    const rawFormat = (c.req.query('format') ?? 'json').trim().toLowerCase();
+    const parsedFormat = exportFormatSchema.safeParse(rawFormat);
+    if (!parsedFormat.success) {
+      return c.json({ error: 'Invalid export format. Expected json or csv.' }, 400);
+    }
+
+    const format = parsedFormat.data;
+    const today = getTodayYmd();
+
+    const userRow = db
+      .prepare('SELECT id, username, display_name, role, plan, plan_expires_at, created_at FROM users WHERE id = ?')
+      .get(userId) as unknown as
+      | Pick<UserRow, 'id' | 'username' | 'display_name' | 'role' | 'plan' | 'plan_expires_at' | 'created_at'>
+      | undefined;
+
+    if (!userRow) {
+      return c.json({ error: 'Account not found' }, 404);
+    }
+
+    const clientRows = db
+      .prepare('SELECT * FROM clients WHERE user_id = ? ORDER BY name COLLATE NOCASE ASC')
+      .all(userId) as unknown as ClientRow[];
+
+    const entryRows = db
+      .prepare(
+        'SELECT * FROM entries WHERE user_id = ? ORDER BY COALESCE(received_at, created_at) DESC, rowid DESC'
+      )
+      .all(userId) as unknown as EntryRow[];
+
+    const expenseRows = db
+      .prepare('SELECT * FROM expenses WHERE user_id = ? AND active = 1 ORDER BY billing_day ASC, amount DESC')
+      .all(userId) as unknown as ExpenseRow[];
+
+    const expensePaymentRows = db
+      .prepare(
+        `
+        SELECT ep.id, ep.expense_id, ep.month, ep.paid_at
+        FROM expense_payments ep
+        JOIN expenses e ON e.id = ep.expense_id
+        WHERE e.user_id = ?
+        ORDER BY ep.month DESC, ep.paid_at DESC
+        `
+      )
+      .all(userId) as unknown as Array<{ id: string; expense_id: string; month: string; paid_at: string }>;
+
+    const ruleRows = db
+      .prepare('SELECT * FROM sender_rules WHERE user_id = ? ORDER BY role ASC, sender_name ASC')
+      .all(userId) as unknown as SenderRuleRow[];
+
+    const notifRow = db
+      .prepare('SELECT * FROM user_notification_preferences WHERE user_id = ?')
+      .get(userId) as unknown as UserNotificationPrefsRow | undefined;
+
+    if (format === 'json') {
+      const payload = {
+        schemaVersion: 1,
+        appVersion: APP_VERSION,
+        exportedAt: new Date().toISOString(),
+        account: {
+          username: userRow.username,
+          displayName: userRow.display_name,
+          role: userRow.role,
+          plan: userRow.plan,
+          planExpiresAt: userRow.plan_expires_at,
+          createdAt: userRow.created_at
+        },
+        notificationPreferences: notifRow
+          ? {
+              channel: notifRow.channel,
+              reminderTime: notifRow.reminder_time,
+              debtorsEnabled: notifRow.debtors_enabled !== 0,
+              expensesEnabled: notifRow.expenses_enabled !== 0
+            }
+          : {
+              channel: 'app',
+              reminderTime: '09:00',
+              debtorsEnabled: true,
+              expensesEnabled: true
+            },
+        clients: clientRows.map(normalizeClient),
+        entries: entryRows.map((row) => normalizeEntry(row, today)),
+        expenses: expenseRows.map((exp) => ({
+          id: exp.id,
+          name: exp.name,
+          amount: exp.amount,
+          billingDay: exp.billing_day
+        })),
+        expensePayments: expensePaymentRows.map((p) => ({
+          id: p.id,
+          expenseId: p.expense_id,
+          month: p.month,
+          paidAt: p.paid_at
+        })),
+        senderRules: ruleRows.map(normalizeSenderRule)
+      };
+
+      const filename = `incomecheck-export-${today}.json`;
+      return c.body(JSON.stringify(payload, null, 2), 200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Disposition': `attachment; filename="${filename}"`
+      });
+    }
+
+    // CSV format with UTF-8 BOM + formula injection neutralization
+    const headers = [
+      'record_type',
+      'id',
+      'date',
+      'expected_at',
+      'received_at',
+      'status',
+      'amount',
+      'paid_amount',
+      'remaining_amount',
+      'source_or_name',
+      'sender_or_contact',
+      'phone',
+      'telegram',
+      'billing_day',
+      'hours',
+      'hourly_rate',
+      'note'
+    ];
+
+    const lines: string[] = [headers.join(',')];
+
+    for (const row of entryRows) {
+      const norm = normalizeEntry(row, today);
+      lines.push(
+        [
+          'entry',
+          formatCsvTextCell(norm.id),
+          formatCsvTextCell(norm.createdAt),
+          formatCsvTextCell(norm.expectedAt),
+          formatCsvTextCell(norm.receivedAt),
+          formatCsvTextCell(norm.status),
+          formatCsvNumberCell(norm.amount),
+          formatCsvNumberCell(norm.paidAmount),
+          formatCsvNumberCell(norm.remainingAmount),
+          formatCsvTextCell(norm.source),
+          formatCsvTextCell(norm.sender),
+          '',
+          '',
+          '',
+          formatCsvNumberCell(norm.hours),
+          formatCsvNumberCell(norm.hourlyRate),
+          formatCsvTextCell(norm.note)
+        ].join(',')
+      );
+    }
+
+    for (const exp of expenseRows) {
+      lines.push(
+        [
+          'expense',
+          formatCsvTextCell(exp.id),
+          '',
+          '',
+          '',
+          'active',
+          formatCsvNumberCell(exp.amount),
+          '',
+          '',
+          formatCsvTextCell(exp.name),
+          '',
+          '',
+          '',
+          formatCsvNumberCell(exp.billing_day),
+          '',
+          '',
+          ''
+        ].join(',')
+      );
+    }
+
+    for (const cl of clientRows) {
+      lines.push(
+        [
+          'client',
+          formatCsvTextCell(cl.id),
+          formatCsvTextCell(cl.created_at.slice(0, 10)),
+          '',
+          '',
+          'active',
+          '',
+          '',
+          '',
+          formatCsvTextCell(cl.name),
+          formatCsvTextCell(cl.name),
+          formatCsvTextCell(cl.phone),
+          formatCsvTextCell(cl.telegram ? `@${cl.telegram}` : null),
+          '',
+          '',
+          '',
+          formatCsvTextCell(cl.note)
+        ].join(',')
+      );
+    }
+
+    const csvBody = `\uFEFF${lines.join('\r\n')}\r\n`;
+    const filename = `incomecheck-export-${today}.csv`;
+    return c.body(csvBody, 200, {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="${filename}"`
+    });
   });
 
   // ==================== WebAuthn / Passkeys ====================
@@ -3038,6 +3356,43 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
     return c.json({ deleted: true, id });
   });
 
+  app.get('/api/clients/:id/entries', (c) => {
+    const userId = c.get('auth').user.id;
+    const id = c.req.param('id');
+    const client = db
+      .prepare('SELECT * FROM clients WHERE id = ? AND user_id = ?')
+      .get(id, userId) as unknown as ClientRow | undefined;
+
+    if (!client) {
+      return c.json({ error: 'Client not found' }, 404);
+    }
+
+    const today = getTodayYmd();
+    const rows = db
+      .prepare(
+        `
+        SELECT * FROM entries
+        WHERE user_id = ?
+          AND (
+            client_id = ?
+            OR (client_id IS NULL AND LOWER(COALESCE(sender, '')) = LOWER(?))
+          )
+        ORDER BY
+          CASE WHEN status = 'pending' THEN 0 ELSE 1 END ASC,
+          COALESCE(received_at, created_at) DESC,
+          rowid DESC
+        `
+      )
+      .all(userId, client.id, client.name.trim()) as unknown as EntryRow[];
+
+    const normalized = rows.map((row) => normalizeEntry(row, today));
+    return c.json({
+      client: normalizeClient(client),
+      pendingEntries: normalized.filter((e) => e.status === 'pending'),
+      receivedEntries: normalized.filter((e) => e.status === 'received')
+    });
+  });
+
   // Entries list & CRUD
   app.get('/api/entries', (c) => {
     const userId = c.get('auth').user.id;
@@ -4253,6 +4608,31 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
       summary: row.summary,
       undoneAt
     });
+  });
+
+  // Public Store-Compliance Pages (/privacy and /delete-account - always 200 OK without auth)
+  const PUBLIC_PAGE_HEADERS = {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-cache',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer'
+  };
+
+  app.get('/privacy', (c) => {
+    return c.body(renderPrivacyPageHtml(), 200, PUBLIC_PAGE_HEADERS);
+  });
+
+  app.get('/privacy/', (c) => {
+    return c.body(renderPrivacyPageHtml(), 200, PUBLIC_PAGE_HEADERS);
+  });
+
+  app.get('/delete-account', (c) => {
+    return c.body(renderDeleteAccountPageHtml(), 200, PUBLIC_PAGE_HEADERS);
+  });
+
+  app.get('/delete-account/', (c) => {
+    return c.body(renderDeleteAccountPageHtml(), 200, PUBLIC_PAGE_HEADERS);
   });
 
   // Optional built SPA static hosting (ideal for single-process VPS deploy)

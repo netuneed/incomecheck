@@ -19,6 +19,8 @@ interface QuickAddSheetProps {
   keyboardOpen: boolean;
   userSources: string[];
   clients: ClientItem[];
+  initialClient?: ClientItem | null;
+  initialStatus?: 'pending' | 'received';
   lastHourlyRates: Record<string, number>;
   defaultSendersBySource: Record<string, string>;
   dict: CopyDictionary;
@@ -68,6 +70,8 @@ export function QuickAddSheet({
   keyboardOpen,
   userSources,
   clients,
+  initialClient = null,
+  initialStatus = 'received',
   lastHourlyRates,
   defaultSendersBySource,
   dict,
@@ -113,21 +117,27 @@ export function QuickAddSheet({
 
   useEffect(() => {
     if (!open) return;
-    setStatus('received');
+    const nextStatus = initialStatus ?? (initialClient ? 'pending' : 'received');
+    setStatus(nextStatus);
     setCreatedAt(getTodayYmd());
     setExpectedCustomDate(computeQuickExpectedDate('friday'));
     setError(null);
     setDetailsOpen(false);
     setInputMode('amount');
-    setSelectedClientId(null);
+    setSelectedClientId(initialClient?.id ?? null);
     setQuickClientOpen(false);
     setQuickClientName('');
     setQuickClientPhone('');
     setQuickClientTelegram('');
-    const initialPreset = sourceChips[0] ?? dict.sourceOtherLabel;
+
+    const debtPreset =
+      nextStatus === 'pending' && initialClient
+        ? sourceChips.find((s) => s === 'Долг' || s === 'Debt')
+        : undefined;
+    const initialPreset = debtPreset ?? sourceChips[0] ?? dict.sourceOtherLabel;
     setSourcePreset(initialPreset);
     setCustomSource('');
-    setSender(defaultSendersBySource[initialPreset] ?? '');
+    setSender(initialClient ? initialClient.name : (defaultSendersBySource[initialPreset] ?? ''));
     const savedRate = lastHourlyRates[initialPreset];
     setRateStr(savedRate ? String(savedRate) : '');
 
@@ -145,7 +155,15 @@ export function QuickAddSheet({
       window.cancelAnimationFrame(rafId);
       window.clearTimeout(timerId);
     };
-  }, [open, sourceChips, defaultSendersBySource, lastHourlyRates, dict.sourceOtherLabel]);
+  }, [
+    open,
+    initialClient,
+    initialStatus,
+    sourceChips,
+    defaultSendersBySource,
+    lastHourlyRates,
+    dict.sourceOtherLabel
+  ]);
 
   const computedAmount =
     inputMode === 'hourly'
@@ -350,7 +368,7 @@ export function QuickAddSheet({
                     setStatus('received');
                   }}
                 >
-                  {dict.statusReceived}
+                  {initialClient ? dict.quickAddStatusReceivedAlt : dict.statusReceived}
                 </button>
               </div>
             </div>
@@ -373,6 +391,8 @@ export function QuickAddSheet({
                     <DotMatrixText
                       text={formattedDotsText}
                       className={hasEnteredAmount ? 'velvet-dot-amount' : 'velvet-dot-amount is-placeholder'}
+                      shimmer
+                      paused={!open}
                     />
                   ) : (
                     <span

@@ -1,4 +1,4 @@
-import { Calendar, History, House, Plus, Settings } from 'lucide-react';
+import { Calendar, History, House, Plus, Settings, Users } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import type { CopyDictionary } from '../i18n/dictionary';
 import { haptic } from '../lib/nativeBridge';
@@ -40,6 +40,7 @@ export function BottomDock({
   const prefersReduced = useReducedMotion();
   const isHomeActive = activeTab === 'home' && !calendarOpen && !settingsOpen;
   const isHistoryActive = activeTab === 'history' && !calendarOpen && !settingsOpen;
+  const isClientsActive = activeTab === 'clients' && !calendarOpen && !settingsOpen;
 
   return (
     <>
@@ -95,7 +96,7 @@ export function BottomDock({
               aria-current={isHomeActive ? 'page' : undefined}
             >
               <House
-                size={22}
+                size={21}
                 strokeWidth={1.85}
                 fill={isHomeActive ? 'currentColor' : 'none'}
                 aria-hidden="true"
@@ -114,7 +115,22 @@ export function BottomDock({
               aria-label={dict.navHistory}
               aria-current={isHistoryActive ? 'page' : undefined}
             >
-              <History size={22} strokeWidth={1.85} aria-hidden="true" />
+              <History size={21} strokeWidth={1.85} aria-hidden="true" />
+              <span className="bare-tab-dot" aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              className={isClientsActive ? 'bare-tab-btn is-active' : 'bare-tab-btn'}
+              tabIndex={keyboardOpen ? -1 : 0}
+              onClick={() => {
+                haptic('tab');
+                onSelectTab('clients');
+              }}
+              aria-label={dict.navClients}
+              aria-current={isClientsActive ? 'page' : undefined}
+            >
+              <Users size={21} strokeWidth={1.85} aria-hidden="true" />
               <span className="bare-tab-dot" aria-hidden="true" />
             </button>
 
@@ -129,7 +145,7 @@ export function BottomDock({
               aria-label={dict.openCalendarAria}
               aria-pressed={calendarOpen}
             >
-              <Calendar size={22} strokeWidth={1.8} aria-hidden="true" />
+              <Calendar size={21} strokeWidth={1.8} aria-hidden="true" />
               <span className="bare-tab-dot" aria-hidden="true" />
             </button>
 
@@ -144,7 +160,7 @@ export function BottomDock({
               aria-label={dict.openSettingsAria}
               aria-pressed={settingsOpen}
             >
-              <Settings size={22} strokeWidth={1.8} aria-hidden="true" />
+              <Settings size={21} strokeWidth={1.8} aria-hidden="true" />
               <span className="bare-tab-dot" aria-hidden="true" />
             </button>
           </nav>

@@ -25,6 +25,7 @@ export interface CopyDictionary {
   duePassedLabel: string;
   navHome: string;
   navHistory: string;
+  navClients: string;
   navCalendar: string;
   navSettings: string;
   addIncomeCta: string;
@@ -301,6 +302,42 @@ export interface CopyDictionary {
   updateDownloadBtn: string;
   updateCheckBtn: string;
   updateUpToDateToast: string;
+  // v0.9.0: Clients tab & detail sheet, Privacy, Account Deletion & Export
+  clientsCountText: (n: number) => string;
+  clientsSearchPlaceholder: string;
+  clientsSearchEmpty: string;
+  clientsNewBtn: string;
+  clientsExpectedPrefix: string;
+  clientsNoActiveDebt: string;
+  clientsOpenAction: string;
+  clientsAddDebtCta: string;
+  clientsActiveDebtsTitle: string;
+  clientsPaidHistoryTitle: string;
+  clientsNoEntriesHint: string;
+  clientsEditTitle: string;
+  clientsNewTitle: string;
+  clientsDeleteConfirmTitle: string;
+  clientsDeleteConfirmHint: string;
+  clientsDeleteBtn: string;
+  clientsRemindCheckinTemplate: (name: string) => string;
+  quickAddStatusReceivedAlt: string;
+  settingsExportSection: string;
+  settingsExportJsonBtn: string;
+  settingsExportCsvBtn: string;
+  settingsExportDoneToast: (format: string) => string;
+  settingsExportErrorToast: string;
+  privacyPolicyLink: string;
+  deleteAccountBtn: string;
+  deleteAccountSheetTitle: string;
+  deleteAccountSheetWarning: string;
+  deleteAccountPasswordPlaceholder: string;
+  deleteAccountNoPasswordToggle: string;
+  deleteAccountUsePasswordToggle: string;
+  deleteAccountConfirmSessionLabel: string;
+  deleteAccountSubmitBtn: string;
+  deleteAccountDoneToast: string;
+  deleteAccountConfirmRequired: string;
+  deleteAccountWebLink: string;
 }
 
 const RU_MONTHS = [
@@ -386,6 +423,14 @@ function ruRecordsPlural(n: number): string {
   return `${n} записей`;
 }
 
+function ruClientsPlural(n: number): string {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return `${n} клиент`;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${n} клиента`;
+  return `${n} клиентов`;
+}
+
 const RU_BASE: CopyDictionary = {
   locale: 'ru-RU',
   months: RU_MONTHS,
@@ -411,6 +456,7 @@ const RU_BASE: CopyDictionary = {
   duePassedLabel: 'пора проверить',
   navHome: 'Главная',
   navHistory: 'История',
+  navClients: 'Клиенты',
   navCalendar: 'Календарь',
   navSettings: 'Настройки',
   addIncomeCta: 'Доход',
@@ -690,7 +736,44 @@ const RU_BASE: CopyDictionary = {
   updateAvailableLabel: (version) => `Доступна версия ${version}`,
   updateDownloadBtn: 'Скачать APK',
   updateCheckBtn: 'Проверить обновления',
-  updateUpToDateToast: 'Установлена актуальная версия'
+  updateUpToDateToast: 'Установлена актуальная версия',
+  clientsCountText: ruClientsPlural,
+  clientsSearchPlaceholder: 'Поиск по имени, телефону, Telegram...',
+  clientsSearchEmpty: 'Клиенты не найдены',
+  clientsNewBtn: 'Клиент',
+  clientsExpectedPrefix: 'Ожидается:',
+  clientsNoActiveDebt: 'Нет активных долгов',
+  clientsOpenAction: 'Открыть',
+  clientsAddDebtCta: 'Навесить долг / чек',
+  clientsActiveDebtsTitle: 'Ожидают оплаты',
+  clientsPaidHistoryTitle: 'Оплаченные чеки',
+  clientsNoEntriesHint: 'По этому клиенту пока нет чеков и выплат',
+  clientsEditTitle: 'Редактировать клиента',
+  clientsNewTitle: 'Новый клиент',
+  clientsDeleteConfirmTitle: 'Удалить клиента?',
+  clientsDeleteConfirmHint: 'Записи доходов и долгов останутся в истории, снимется только связь с карточкой.',
+  clientsDeleteBtn: 'Удалить клиента',
+  clientsRemindCheckinTemplate: (name) =>
+    `Привет, ${name}! Напоминаю про оплату по договоренности. Удобно перевести сегодня?`,
+  quickAddStatusReceivedAlt: 'Уже пришло',
+  settingsExportSection: 'Данные и приватность',
+  settingsExportJsonBtn: 'Экспорт JSON',
+  settingsExportCsvBtn: 'Экспорт CSV',
+  settingsExportDoneToast: (fmt) => `Экспорт ${fmt.toUpperCase()} готов`,
+  settingsExportErrorToast: 'Не удалось выгрузить данные',
+  privacyPolicyLink: 'Политика конфиденциальности',
+  deleteAccountBtn: 'Удалить аккаунт',
+  deleteAccountSheetTitle: 'Удалить аккаунт?',
+  deleteAccountSheetWarning:
+    'Аккаунт, все доходы, долги, расходники, клиенты, токены, сессии и настройки будут удалены навсегда без возможности восстановления.',
+  deleteAccountPasswordPlaceholder: 'Пароль для подтверждения',
+  deleteAccountNoPasswordToggle: 'Вход через Telegram / Passkey (без пароля)',
+  deleteAccountUsePasswordToggle: 'Подтвердить паролем',
+  deleteAccountConfirmSessionLabel: 'Понимаю, что все данные удалятся навсегда',
+  deleteAccountSubmitBtn: 'Удалить аккаунт навсегда',
+  deleteAccountDoneToast: 'Аккаунт и все данные удалены',
+  deleteAccountConfirmRequired: 'Введите пароль или подтвердите удаление текущей сессией',
+  deleteAccountWebLink: 'Удаление через браузер (/delete-account)'
 };
 
 const HYBRID_DICT: CopyDictionary = {
@@ -725,6 +808,7 @@ const EN_DICT: CopyDictionary = {
   duePassedLabel: 'time to check',
   navHome: 'Home',
   navHistory: 'History',
+  navClients: 'Clients',
   navCalendar: 'Calendar',
   navSettings: 'Settings',
   addIncomeCta: 'Income',
@@ -1004,7 +1088,44 @@ const EN_DICT: CopyDictionary = {
   updateAvailableLabel: (version) => `Version ${version} available`,
   updateDownloadBtn: 'Download APK',
   updateCheckBtn: 'Check for updates',
-  updateUpToDateToast: 'You are on the latest version'
+  updateUpToDateToast: 'You are on the latest version',
+  clientsCountText: (n) => (n === 1 ? '1 client' : `${n} clients`),
+  clientsSearchPlaceholder: 'Search by name, phone, Telegram...',
+  clientsSearchEmpty: 'No matching clients',
+  clientsNewBtn: 'Client',
+  clientsExpectedPrefix: 'Pending:',
+  clientsNoActiveDebt: 'No open balance',
+  clientsOpenAction: 'Open',
+  clientsAddDebtCta: 'Add debt / invoice',
+  clientsActiveDebtsTitle: 'Waiting for payment',
+  clientsPaidHistoryTitle: 'Paid history',
+  clientsNoEntriesHint: 'No entries for this client yet',
+  clientsEditTitle: 'Edit client',
+  clientsNewTitle: 'New client',
+  clientsDeleteConfirmTitle: 'Delete client?',
+  clientsDeleteConfirmHint: 'Existing income and debt records remain in your history; only the client card link is removed.',
+  clientsDeleteBtn: 'Delete client',
+  clientsRemindCheckinTemplate: (name) =>
+    `Hi ${name}! Friendly reminder about our payment whenever convenient today.`,
+  quickAddStatusReceivedAlt: 'Already paid',
+  settingsExportSection: 'Data & privacy',
+  settingsExportJsonBtn: 'Export JSON',
+  settingsExportCsvBtn: 'Export CSV',
+  settingsExportDoneToast: (fmt) => `${fmt.toUpperCase()} export ready`,
+  settingsExportErrorToast: 'Failed to export data',
+  privacyPolicyLink: 'Privacy Policy',
+  deleteAccountBtn: 'Delete account',
+  deleteAccountSheetTitle: 'Delete account?',
+  deleteAccountSheetWarning:
+    'Your account, income records, debts, expenses, clients, tokens, sessions, and settings will be permanently erased with no recovery.',
+  deleteAccountPasswordPlaceholder: 'Confirm with password',
+  deleteAccountNoPasswordToggle: 'Signed in with Telegram / Passkey',
+  deleteAccountUsePasswordToggle: 'Confirm with password',
+  deleteAccountConfirmSessionLabel: 'I understand all data will be permanently deleted',
+  deleteAccountSubmitBtn: 'Delete account forever',
+  deleteAccountDoneToast: 'Account and all data deleted',
+  deleteAccountConfirmRequired: 'Enter your password or confirm with your active session',
+  deleteAccountWebLink: 'Web deletion page (/delete-account)'
 };
 
 export const DICTIONARIES: Record<LangMode, CopyDictionary> = {

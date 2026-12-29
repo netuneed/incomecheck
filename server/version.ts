@@ -14,7 +14,7 @@ function readPackageVersion(): string {
   } catch {
     // fallback if packaged without adjacent package.json
   }
-  return '0.8.0';
+  return '0.9.0';
 }
 
 export const APP_VERSION = readPackageVersion();

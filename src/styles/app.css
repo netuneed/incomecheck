@@ -187,9 +187,16 @@
   --glow-pin-dot: 0 0 12px rgba(138, 185, 158, 0.65), 0 0 4px rgba(138, 185, 158, 0.85);
   --glow-pin-dot-error: 0 0 14px rgba(240, 138, 132, 0.78), 0 0 5px rgba(240, 138, 132, 0.92);
   --glow-input-focus: 0 0 0 2px rgba(138, 185, 158, 0.24), 0 0 18px rgba(138, 185, 158, 0.14);
+  --gradient-dot-halo: radial-gradient(
+    ellipse 54% 48% at 50% 50%,
+    rgba(255, 253, 246, 0.2) 0%,
+    rgba(242, 232, 200, 0.09) 34%,
+    rgba(255, 255, 255, 0.025) 54%,
+    rgba(0, 0, 0, 0) 70%
+  );
   --glow-hero-text: 0 0 24px rgba(255, 255, 255, 0.44), 0 0 48px rgba(255, 255, 255, 0.18);
-  --glow-hero-dots: drop-shadow(0 0 8px rgba(255, 255, 255, 0.36)) drop-shadow(0 0 22px rgba(255, 255, 255, 0.22));
-  --glow-hero-dots-focused: drop-shadow(0 0 10px rgba(255, 255, 255, 0.52)) drop-shadow(0 0 26px rgba(255, 255, 255, 0.3));
+  --glow-hero-dots: drop-shadow(0 0 7px rgba(255, 255, 255, 0.74)) drop-shadow(0 0 22px rgba(255, 248, 228, 0.48));
+  --glow-hero-dots-focused: drop-shadow(0 0 10px rgba(255, 255, 255, 0.88)) drop-shadow(0 0 26px rgba(255, 248, 228, 0.62));
   --glow-cta: 0 0 28px rgba(138, 185, 158, 0.3);
   --glow-month-active: 0 0 22px rgba(230, 215, 168, 0.26);
   --glow-month-dot: 0 0 8px rgba(230, 215, 168, 0.85);
@@ -326,6 +333,7 @@
   --glow-pin-dot: none;
   --glow-pin-dot-error: 0 0 10px rgba(220, 38, 38, 0.65);
   --glow-input-focus: 0 0 0 2px rgba(255, 85, 0, 0.28);
+  --gradient-dot-halo: none;
   --glow-hero-text: none;
   --glow-hero-dots: none;
   --glow-hero-dots-focused: none;
@@ -1068,11 +1076,46 @@ number-flow-react {
   max-width: 100%;
 }
 
+.dot-matrix-wrap.has-dot-halo {
+  position: relative;
+  isolation: isolate;
+}
+
+.dot-matrix-wrap.has-dot-halo::before {
+  content: '';
+  position: absolute;
+  inset: -88% -24%;
+  border-radius: var(--radius-pill);
+  background-image: var(--gradient-dot-halo);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.94;
+}
+
+.dot-matrix-wrap.has-dot-halo.is-motion-paused::before {
+  opacity: 0.92;
+}
+
+.auth-dot-brand.has-dot-halo::before {
+  inset: -98% -22%;
+}
+
+.velvet-dot-amount.is-placeholder.has-dot-halo::before {
+  opacity: 0;
+}
+
+[data-theme='swiss'] .dot-matrix-wrap.has-dot-halo::before {
+  display: none;
+}
+
 .dot-matrix-svg {
+  position: relative;
+  z-index: 1;
   display: block;
   height: 1em;
   overflow: visible;
   filter: var(--glow-hero-dots);
+  contain: layout style;
 }
 
 .hero-dot-amount .dot-matrix-svg {
@@ -1125,6 +1168,7 @@ number-flow-react {
   width: 100%;
   height: 100%;
   pointer-events: none;
+  contain: strict;
 }
 
 .hero-waves-spacer {
@@ -1847,7 +1891,7 @@ number-flow-react {
   width: 100%;
   height: var(--nav-bar-height);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   place-items: center;
   pointer-events: auto;
 }
@@ -1859,7 +1903,7 @@ number-flow-react {
 
 .bare-tab-btn {
   position: relative;
-  min-width: 52px;
+  min-width: 48px;
   height: 44px;
   border-radius: var(--radius-pill);
   display: inline-flex;
@@ -5001,6 +5045,537 @@ number-flow-react {
   transform: scale(0.97);
 }
 
+/* ==================== v0.9.0 Dedicated Clients View & Detail Drawer ==================== */
+.clients-section {
+  background-color: transparent;
+  padding: 6px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.clients-hero-pending {
+  color: #f0c2b4;
+  font-weight: 500;
+}
+
+[data-theme='swiss'] .clients-hero-pending {
+  color: var(--cta-primary-bg);
+}
+
+.clients-action-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.clients-action-btn {
+  position: relative;
+  overflow: hidden;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  background-color: rgba(255, 255, 255, 0.08);
+  color: var(--ink-primary);
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  transition:
+    background-color var(--dur-ui) var(--ease-out),
+    transform var(--dur-press) var(--ease-out),
+    opacity var(--dur-ui) var(--ease-out);
+}
+
+.clients-action-btn:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.13);
+}
+
+.clients-action-btn.is-primary {
+  background-color: var(--cta-primary-bg);
+  color: var(--cta-primary-ink);
+}
+
+.clients-action-btn.is-primary:hover:not(:disabled) {
+  background-color: var(--cta-primary-bg-hover);
+}
+
+.clients-action-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.clients-action-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.clients-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding: 12px 0 44px;
+  margin-top: -6px;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000000 14px,
+    #000000 calc(100% - 42px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000000 14px,
+    #000000 calc(100% - 42px),
+    transparent 100%
+  );
+}
+
+.clients-list::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+.client-flat-card {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  text-align: left;
+  padding: 14px 18px;
+  border-radius: 26px;
+  background-color: rgba(255, 255, 255, 0.055);
+  display: flex;
+  align-items: center;
+  transition:
+    background-color var(--dur-ui) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.client-flat-card:hover {
+  background-color: rgba(255, 255, 255, 0.095);
+}
+
+.client-flat-card:active {
+  transform: scale(0.985);
+}
+
+.client-card-main {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.client-card-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.client-card-name {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--ink-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.client-card-chevron {
+  color: var(--ink-tertiary);
+  flex-shrink: 0;
+}
+
+.client-card-contacts {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 300;
+  color: var(--ink-secondary);
+}
+
+.client-card-debt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #f0c2b4;
+}
+
+[data-theme='swiss'] .client-card-debt {
+  color: var(--cta-primary-bg);
+}
+
+.client-card-idle {
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 300;
+  color: var(--ink-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Client Detail Drawer */
+.vaul-content.is-client-detail-sheet {
+  background-color: #000000;
+  background-image: var(--gradient-sheet-settings-top);
+  background-repeat: no-repeat;
+  background-position: top center;
+  background-size: 100% 220px;
+}
+
+.vaul-content.is-client-form-sheet {
+  background-color: #000000;
+}
+
+.client-detail-hero {
+  flex-shrink: 0;
+  padding: 0 20px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.client-detail-head-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 6px;
+}
+
+.client-detail-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.client-detail-sub {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 400;
+  color: var(--ink-secondary);
+}
+
+.client-detail-debt-text {
+  color: #f0c2b4;
+  font-weight: 600;
+}
+
+[data-theme='swiss'] .client-detail-debt-text {
+  color: var(--cta-primary-bg);
+}
+
+.client-detail-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.client-detail-quick-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 7px;
+}
+
+.client-quick-pill {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  background-color: rgba(255, 255, 255, 0.085);
+  color: var(--ink-primary);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-ui) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.client-quick-pill:hover {
+  background-color: rgba(255, 255, 255, 0.14);
+}
+
+.client-quick-pill:active {
+  transform: scale(0.96);
+}
+
+.client-detail-scroll {
+  padding-top: 10px;
+  padding-bottom: 22px;
+  gap: 14px;
+}
+
+.client-info-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 14px;
+  border-radius: 20px;
+  background-color: rgba(255, 255, 255, 0.045);
+}
+
+.client-info-line {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-primary);
+}
+
+.client-info-note {
+  font-size: 13px;
+  font-weight: 300;
+  color: var(--ink-secondary);
+}
+
+.client-entries-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.client-entries-heading {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--ink-tertiary);
+  padding-left: 8px;
+}
+
+.client-entries-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.client-entry-pending-amt {
+  font-size: 15.5px;
+  font-weight: 600;
+  color: #f0c2b4;
+  flex-shrink: 0;
+}
+
+[data-theme='swiss'] .client-entry-pending-amt {
+  color: var(--cta-primary-bg);
+}
+
+.client-delete-zone {
+  padding-top: 8px;
+}
+
+/* Settings 1-line link rows, Privacy link & Delete Account OLED Sheet */
+.settings-link-row-btn {
+  width: 100%;
+  min-height: 50px;
+  padding: 0 16px;
+  border-radius: 20px;
+  background-color: var(--surface-sheet-item);
+  color: var(--ink-primary);
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  transition:
+    background-color var(--dur-ui) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.settings-link-row-btn:hover {
+  background-color: var(--surface-sheet-item-hover);
+}
+
+.settings-link-row-btn:active {
+  transform: scale(0.985);
+}
+
+.settings-link-row-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.settings-link-icon {
+  color: var(--cta-primary-bg);
+  flex-shrink: 0;
+}
+
+.settings-link-row-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  flex-shrink: 0;
+}
+
+.settings-delete-account-btn {
+  width: 100%;
+  min-height: 44px;
+  border-radius: var(--radius-pill);
+  background-color: transparent;
+  color: rgba(240, 138, 132, 0.76);
+  font-size: 13.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  transition:
+    background-color var(--dur-ui) var(--ease-out),
+    color var(--dur-ui) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.settings-delete-account-btn:hover:not(:disabled) {
+  background-color: rgba(240, 138, 132, 0.12);
+  color: var(--accent-danger);
+}
+
+.settings-delete-account-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.settings-delete-account-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.auth-privacy-link {
+  margin-top: 10px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  color: var(--ink-tertiary);
+  font-size: 12.5px;
+  font-weight: 400;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color var(--dur-ui) var(--ease-out);
+}
+
+.auth-privacy-link:hover {
+  color: var(--ink-secondary);
+}
+
+.delete-account-icon-badge {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-pill);
+  background-color: rgba(240, 138, 132, 0.15);
+  color: var(--accent-danger);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.delete-session-check-btn {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: var(--radius-input);
+  background-color: var(--surface-input);
+  color: var(--ink-primary);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  transition:
+    background-color var(--dur-ui) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.delete-session-check-btn:hover {
+  background-color: var(--surface-control);
+}
+
+.delete-session-checkbox {
+  width: 22px;
+  height: 22px;
+  border-radius: 8px;
+  background-color: rgba(255, 255, 255, 0.14);
+  color: #0a0a0b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color var(--dur-ui) var(--ease-out);
+}
+
+.delete-session-check-btn.is-checked .delete-session-checkbox {
+  background-color: var(--accent-danger);
+  color: #0a0a0b;
+}
+
+.delete-mode-toggle-btn {
+  align-self: flex-start;
+  min-height: 36px;
+  padding: 4px 2px;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  transition: color var(--dur-ui) var(--ease-out);
+}
+
+.delete-mode-toggle-btn:hover {
+  color: var(--ink-primary);
+}
+
+.delete-web-info-link {
+  min-height: 40px;
+  color: var(--ink-tertiary);
+  font-size: 12.5px;
+  font-weight: 400;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition: color var(--dur-ui) var(--ease-out);
+}
+
+.delete-web-info-link:hover {
+  color: var(--ink-secondary);
+}
+
 @media (max-height: 760px) {
   .app-frame {
     padding-top: calc(var(--safe-top) + 6px);
@@ -5163,7 +5738,12 @@ number-flow-react {
   .oled-time-option:active,
   .debtor-action-pill:active,
   .settings-icon-action:active,
-  .update-status-pill:active {
+  .update-status-pill:active,
+  .clients-action-btn:active,
+  .client-flat-card:active,
+  .client-quick-pill:active,
+  .settings-link-row-btn:active,
+  .settings-delete-account-btn:active {
     transform: none;
   }
 }

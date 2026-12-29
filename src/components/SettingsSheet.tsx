@@ -3,22 +3,20 @@ import {
   BarChart3,
   Bell,
   BellRing,
-  BookUser,
   Check,
   ChevronDown,
+  ChevronRight,
   Clock,
   Copy,
   Crown,
   Download,
+  ExternalLink,
   FileSpreadsheet,
   Fingerprint,
   KeyRound,
   Lock,
   LogOut,
-  Pencil,
-  Phone,
   Plus,
-  Send,
   ShieldCheck,
   Trash2,
   UserPlus,
@@ -41,6 +39,7 @@ import {
   fetchLicenseKeys,
   fetchPasskeys,
   fetchPasskeyRegisterOptions,
+  fetchUserExport,
   linkTelegramAccount,
   redeemLicenseKey,
   revokeApiToken,
@@ -55,7 +54,9 @@ import {
   getLocalNotificationPermission,
   getNativeApiBaseUrl,
   haptic,
+  isNativeAndroid,
   isNativePlatform,
+  resolveApiUrl,
   sendTestLocalNotification,
   setHapticMode,
   type LocalNotificationPermissionState
@@ -66,8 +67,6 @@ import type {
   AdminMetricsPayload,
   ApiTokenItem,
   AuthUser,
-  ClientItem,
-  CreateClientInput,
   EntitlementsFlags,
   HapticMode,
   HeroAnimationMode,
@@ -82,7 +81,6 @@ import type {
   TelegramWidgetUser,
   ThemeId,
   ToastKind,
-  UpdateClientInput,
   UserPrefs
 } from '../types/finance';
 import { TelegramIcon, TelegramLoginButton } from './TelegramLoginButton';
@@ -93,7 +91,7 @@ interface SettingsSheetProps {
   notifPrefs: NotificationPrefs;
   user: AuthUser;
   entitlements: EntitlementsFlags;
-  clients: ClientItem[];
+  clientsCount: number;
   updateInfo: AppUpdateInfo | null;
   isOnline: boolean;
   pinEnabled: boolean;
@@ -104,10 +102,8 @@ interface SettingsSheetProps {
   dict: CopyDictionary;
   onUpdatePrefs: (patch: Partial<UserPrefs>) => void;
   onUpdateNotifPrefs: (patch: Partial<NotificationPrefs>) => Promise<void>;
-  onCreateClient: (input: CreateClientInput) => Promise<ClientItem | null>;
-  onUpdateClient: (id: string, patch: UpdateClientInput) => Promise<ClientItem | null>;
-  onDeleteClient: (client: ClientItem) => Promise<void>;
-  onRequestPickContact: (onPicked: (contact: { name: string; phone: string }) => void) => void;
+  onOpenClients: () => void;
+  onRequestDeleteAccount: () => void;
   onUserUpdated: (user: AuthUser) => void;
   onUpdateInfoChanged: (info: AppUpdateInfo | null) => void;
   onPinChanged: (enabled: boolean) => void;
@@ -143,7 +139,7 @@ export function SettingsSheet({
   notifPrefs,
   user,
   entitlements,
-  clients,
+  clientsCount,
   updateInfo,
   isOnline,
   pinEnabled,
@@ -154,10 +150,8 @@ export function SettingsSheet({
   dict,
   onUpdatePrefs,
   onUpdateNotifPrefs,
-  onCreateClient,
-  onUpdateClient,
-  onDeleteClient,
-  onRequestPickContact,
+  onOpenClients,
+  onRequestDeleteAccount,
   onUserUpdated,
   onUpdateInfoChanged,
   onPinChanged,
@@ -175,15 +169,8 @@ export function SettingsSheet({
   const [licenseKeys, setLicenseKeys] = useState<LicenseKeyItem[]>([]);
   const [adminMetrics, setAdminMetrics] = useState<AdminMetricsPayload | null>(null);
 
-  // Clients inline form state
-  const [clientFormOpen, setClientFormOpen] = useState(false);
-  const [editingClientId, setEditingClientId] = useState<string | null>(null);
-  const [clientName, setClientName] = useState('');
-  const [clientPhone, setClientPhone] = useState('');
-  const [clientTelegram, setClientTelegram] = useState('');
-  const [clientNote, setClientNote] = useState('');
-  const [clientError, setClientError] = useState<string | null>(null);
-  const [clientBusy, setClientBusy] = useState(false);
+  // Manual export state
+  const [exportBusy, setExportBusy] = useState<'json' | 'csv' | null>(null);
 
   // License key redemption & owner generation (hidden in play flavor)
   const [redeemCode, setRedeemCode] = useState('');
@@ -259,9 +246,6 @@ export function SettingsSheet({
       setTelegramError(null);
       setConfirmLogout(false);
       setTimeMenuOpen(false);
-      setClientFormOpen(false);
-      setEditingClientId(null);
-      setClientError(null);
       setRedeemError(null);
       return;
     }
@@ -557,72 +541,45 @@ export function SettingsSheet({
     void onLogout();
   };
 
-  const openAddClientForm = () => {
+  const handleExportData = async (format: 'json' | 'csv') => {
+    if (!isOnline) return;
     haptic('tap');
-    setEditingClientId(null);
-    setClientName('');
-    setClientPhone('');
-    setClientTelegram('');
-    setClientNote('');
-    setClientError(null);
-    setClientFormOpen(true);
-  };
-
-  const openEditClientForm = (client: ClientItem) => {
-    haptic('tap');
-    setEditingClientId(client.id);
-    setClientName(client.name);
-    setClientPhone(client.phone ?? '');
-    setClientTelegram(client.telegram ? `@${client.telegram}` : '');
-    setClientNote(client.note ?? '');
-    setClientError(null);
-    setClientFormOpen(true);
-  };
-
-  const handleSaveClient = async (e: FormEvent) => {
-    e.preventDefault();
-    const cleanName = clientName.trim();
-    if (!cleanName) {
-      haptic('error');
-      setClientError(dict.clientsNameRequiredError);
-      return;
-    }
-    setClientBusy(true);
-    setClientError(null);
+    setExportBusy(format);
     try {
-      const payload = {
-        name: cleanName,
-        phone: clientPhone.trim() || null,
-        telegram: clientTelegram.trim() || null,
-        note: clientNote.trim() || null
-      };
-      if (editingClientId) {
-        await onUpdateClient(editingClientId, payload);
-      } else {
-        await onCreateClient(payload);
+      const { text, contentType, filename } = await fetchUserExport(format);
+      const blob = new Blob([text], { type: contentType });
+
+      if (isNativeAndroid() && typeof navigator.share === 'function') {
+        try {
+          const file = new File([blob], filename, { type: contentType });
+          if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+            await navigator.share({ files: [file], title: filename });
+            haptic('confirm');
+            onToast(dict.settingsExportDoneToast(format), 'success');
+            return;
+          }
+        } catch {
+          // Fallback to blob anchor download / clipboard
+        }
       }
-      setClientFormOpen(false);
-      setEditingClientId(null);
-      setClientName('');
-      setClientPhone('');
-      setClientTelegram('');
-      setClientNote('');
+
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = filename;
+      link.rel = 'noopener';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+      haptic('confirm');
+      onToast(dict.settingsExportDoneToast(format), 'success');
     } catch (err) {
       haptic('error');
-      setClientError(err instanceof Error ? err.message : 'Ошибка сохранения клиента');
+      onToast(err instanceof Error ? err.message : dict.settingsExportErrorToast, 'warn');
     } finally {
-      setClientBusy(false);
+      setExportBusy(null);
     }
-  };
-
-  const handlePickClientFromBook = () => {
-    haptic('tap');
-    onRequestPickContact(({ name, phone }) => {
-      setClientFormOpen(true);
-      if (name) setClientName(name);
-      if (phone) setClientPhone(phone);
-      setClientError(null);
-    });
   };
 
   const handleCopyAiImportPrompt = async () => {
@@ -769,7 +726,7 @@ export function SettingsSheet({
 
   const localNotifActive = notifPrefs.channel === 'app' || notifPrefs.channel === 'both';
   const showAndroidDeniedHint = nativePlatform && localNotifActive && notifPerm === 'denied';
-  const appVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.8.0';
+  const appVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.9.0';
 
   return (
     <Drawer.Root
@@ -1072,170 +1029,28 @@ export function SettingsSheet({
               </motion.button>
             </section>
 
-            {/* Clients (Flat Spotify section directly on #000000) */}
+            {/* Clients: Clean 1-line link to dedicated Clients tab */}
             <section className="settings-section-group" aria-label={dict.clientsSectionTitle}>
-              <div className="settings-row-between">
-                <div className="settings-section-head">
-                  <Users size={15} strokeWidth={1.9} aria-hidden="true" />
-                  <h3 className="settings-section-title">{dict.clientsSectionTitle}</h3>
-                </div>
-                <div className="settings-inline-actions">
-                  <motion.button
-                    type="button"
-                    className="settings-text-action"
-                    disabled={!isOnline}
-                    whileTap={{ scale: 0.95 }}
-                    onClick={handlePickClientFromBook}
-                  >
-                    <BookUser size={14} strokeWidth={2} aria-hidden="true" />
-                    <span>{dict.clientsPickFromBookBtn}</span>
-                  </motion.button>
-                  <motion.button
-                    type="button"
-                    className="settings-text-action"
-                    disabled={!isOnline}
-                    whileTap={{ scale: 0.95 }}
-                    onClick={openAddClientForm}
-                  >
-                    <Plus size={14} strokeWidth={2.2} aria-hidden="true" />
-                    <span>{dict.clientsAddBtn}</span>
-                  </motion.button>
-                </div>
-              </div>
-
-              {clientFormOpen ? (
-                <form className="settings-inline-form" noValidate onSubmit={handleSaveClient}>
-                  <input
-                    type="text"
-                    className="text-input"
-                    placeholder={dict.clientsNamePlaceholder}
-                    value={clientName}
-                    onChange={(e) => {
-                      setClientName(e.target.value);
-                      if (clientError) setClientError(null);
-                    }}
-                  />
-                  <div className="two-col-grid">
-                    <input
-                      type="tel"
-                      className="text-input tabular"
-                      placeholder={dict.clientsPhonePlaceholder}
-                      value={clientPhone}
-                      onChange={(e) => setClientPhone(e.target.value)}
-                    />
-                    <input
-                      type="text"
-                      className="text-input"
-                      placeholder={dict.clientsTelegramPlaceholder}
-                      value={clientTelegram}
-                      onChange={(e) => setClientTelegram(e.target.value)}
-                    />
-                  </div>
-                  <input
-                    type="text"
-                    className="text-input"
-                    placeholder={dict.clientsNotePlaceholder}
-                    value={clientNote}
-                    onChange={(e) => setClientNote(e.target.value)}
-                  />
-                  <div className="form-error-slot" role="alert" aria-live="polite">
-                    {clientError ? <p className="form-error">{clientError}</p> : null}
-                  </div>
-                  <div className="two-col-grid">
-                    <button
-                      type="button"
-                      className="secondary-action-btn"
-                      onClick={() => {
-                        haptic('tap');
-                        setClientFormOpen(false);
-                        setEditingClientId(null);
-                      }}
-                    >
-                      {dict.settingsCancel}
-                    </button>
-                    <motion.button
-                      type="submit"
-                      className="primary-submit-btn"
-                      disabled={clientBusy || !isOnline}
-                      whileTap={{ scale: 0.97 }}
-                    >
-                      {dict.clientsSaveBtn}
-                    </motion.button>
-                  </div>
-                </form>
-              ) : null}
-
-              {clients.length === 0 ? (
-                <p className="settings-empty-note">{dict.clientsEmptyHint}</p>
-              ) : (
-                <div className="settings-item-list">
-                  {clients.map((client) => {
-                    const telHref = client.phone ? `tel:${client.phone.replace(/[^\d+]/g, '')}` : null;
-                    const tgHref = client.telegram
-                      ? `https://t.me/${encodeURIComponent(client.telegram.replace(/^@/, ''))}`
-                      : null;
-                    const metaText = [
-                      client.phone,
-                      client.telegram ? `@${client.telegram.replace(/^@/, '')}` : null,
-                      client.note
-                    ]
-                      .filter(Boolean)
-                      .join(' / ');
-                    return (
-                      <div key={client.id} className="settings-flat-row">
-                        <div className="settings-text-col">
-                          <span className="settings-item-name">{client.name}</span>
-                          {metaText ? (
-                            <span className="settings-item-meta tabular">{metaText}</span>
-                          ) : null}
-                        </div>
-                        <div className="settings-client-row-actions">
-                          {telHref ? (
-                            <a
-                              href={telHref}
-                              className="settings-icon-action"
-                              aria-label={`${dict.clientCallAction}: ${client.name}`}
-                              onClick={() => haptic('tap')}
-                            >
-                              <Phone size={15} strokeWidth={2} aria-hidden="true" />
-                            </a>
-                          ) : null}
-                          {tgHref ? (
-                            <a
-                              href={tgHref}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="settings-icon-action"
-                              aria-label={`${dict.clientTelegramAction}: ${client.name}`}
-                              onClick={() => haptic('tap')}
-                            >
-                              <Send size={15} strokeWidth={2} aria-hidden="true" />
-                            </a>
-                          ) : null}
-                          <button
-                            type="button"
-                            className="settings-icon-action"
-                            disabled={!isOnline}
-                            aria-label={client.name}
-                            onClick={() => openEditClientForm(client)}
-                          >
-                            <Pencil size={14} strokeWidth={2} aria-hidden="true" />
-                          </button>
-                          <button
-                            type="button"
-                            className="expense-delete-btn"
-                            disabled={!isOnline}
-                            aria-label={`${dict.entryDeleteBtn}: ${client.name}`}
-                            onClick={() => void onDeleteClient(client)}
-                          >
-                            <Trash2 size={15} strokeWidth={2} aria-hidden="true" />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+              <motion.button
+                type="button"
+                className="settings-link-row-btn"
+                whileTap={prefersReduced ? undefined : { scale: 0.985 }}
+                onClick={() => {
+                  haptic('tab');
+                  onClose();
+                  onOpenClients();
+                }}
+              >
+                <span className="settings-link-row-left">
+                  <Users size={16} strokeWidth={1.9} className="settings-link-icon" aria-hidden="true" />
+                  <span className="settings-item-name">{dict.clientsSectionTitle}</span>
+                  <span className="role-pill is-subtle tabular">{clientsCount}</span>
+                </span>
+                <span className="settings-link-row-right">
+                  <span>{dict.clientsOpenAction}</span>
+                  <ChevronRight size={16} strokeWidth={2} aria-hidden="true" />
+                </span>
+              </motion.button>
             </section>
 
             {/* Security & Sign-in: Pure flat Spotify rows directly on #000000 (0 nested boxes) */}
@@ -1786,12 +1601,49 @@ export function SettingsSheet({
               </section>
             ) : null}
 
-            {/* Anonymous Privacy-First Telemetry & Owner Metrics */}
-            <section className="settings-section-group" aria-label={dict.settingsTelemetryTitle}>
+            {/* Anonymous Privacy-First Telemetry, Manual Export & Privacy Policy */}
+            <section className="settings-section-group" aria-label={dict.settingsExportSection}>
               <div className="settings-section-head">
                 <BarChart3 size={15} strokeWidth={1.9} aria-hidden="true" />
-                <h3 className="settings-section-title">{dict.settingsTelemetryTitle}</h3>
+                <h3 className="settings-section-title">{dict.settingsExportSection}</h3>
               </div>
+
+              <div className="two-col-grid">
+                <motion.button
+                  type="button"
+                  className="secondary-action-btn"
+                  disabled={!isOnline || exportBusy !== null}
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => void handleExportData('json')}
+                >
+                  <Download size={15} strokeWidth={2} aria-hidden="true" />
+                  <span>{dict.settingsExportJsonBtn}</span>
+                </motion.button>
+                <motion.button
+                  type="button"
+                  className="secondary-action-btn"
+                  disabled={!isOnline || exportBusy !== null}
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => void handleExportData('csv')}
+                >
+                  <FileSpreadsheet size={15} strokeWidth={2} aria-hidden="true" />
+                  <span>{dict.settingsExportCsvBtn}</span>
+                </motion.button>
+              </div>
+
+              <a
+                href={resolveApiUrl('/privacy')}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="settings-link-row-btn"
+                onClick={() => haptic('tap')}
+              >
+                <span className="settings-link-row-left">
+                  <ShieldCheck size={15} strokeWidth={1.9} className="settings-link-icon" aria-hidden="true" />
+                  <span className="settings-item-name">{dict.privacyPolicyLink}</span>
+                </span>
+                <ExternalLink size={15} strokeWidth={1.9} className="settings-link-row-right" aria-hidden="true" />
+              </a>
 
               <div className="settings-spotify-item">
                 <div className="settings-row-between settings-switch-row">
@@ -1926,6 +1778,20 @@ export function SettingsSheet({
                   >
                     <LogOut size={16} strokeWidth={2} aria-hidden="true" />
                     <span>{dict.settingsLogout}</span>
+                  </motion.button>
+
+                  <motion.button
+                    type="button"
+                    className="settings-delete-account-btn"
+                    disabled={!isOnline}
+                    whileTap={{ scale: 0.97 }}
+                    onClick={() => {
+                      haptic('warning');
+                      onRequestDeleteAccount();
+                    }}
+                  >
+                    <Trash2 size={15} strokeWidth={1.9} aria-hidden="true" />
+                    <span>{dict.deleteAccountBtn}</span>
                   </motion.button>
                 </div>
               )}

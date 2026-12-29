@@ -19,7 +19,7 @@ import {
   registerAccount,
   verifyPasskeyLogin
 } from '../lib/api';
-import { haptic } from '../lib/nativeBridge';
+import { haptic, resolveApiUrl } from '../lib/nativeBridge';
 import type {
   AuthUser,
   LangMode,
@@ -387,7 +387,12 @@ export function AuthScreen({
                 transition={{ duration: 0.42, delay: 0.04, ease: STAGE_EASE }}
               >
                 {prefs.theme === 'aura' ? (
-                  <DotMatrixText text="IncomeCheck" className="auth-dot-brand" shimmer />
+                  <DotMatrixText
+                    text="IncomeCheck"
+                    className="auth-dot-brand"
+                    shimmer
+                    paused={langMenuOpen}
+                  />
                 ) : (
                   'IncomeCheck'
                 )}
@@ -824,6 +829,16 @@ export function AuthScreen({
                   </motion.div>
                 )}
               </AnimatePresence>
+
+              <a
+                href={resolveApiUrl('/privacy')}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="auth-privacy-link"
+                onClick={() => haptic('tap')}
+              >
+                {dict.privacyPolicyLink}
+              </a>
             </motion.section>
           </div>
         </div>

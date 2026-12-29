@@ -448,6 +448,78 @@ export function deleteClient(id: string): Promise<{ deleted: boolean; id: string
   });
 }
 
+export function fetchClientEntries(id: string): Promise<{
+  client: ClientItem;
+  pendingEntries: EntryItem[];
+  receivedEntries: EntryItem[];
+}> {
+  return requestJson(`/api/clients/${encodeURIComponent(id)}/entries`);
+}
+
+// ==================== Account Deletion & Manual Export ====================
+
+export async function deleteAccount(input: {
+  password?: string;
+  confirmText?: string;
+  confirmSession?: boolean;
+}): Promise<{ deleted: boolean }> {
+  const res = await requestJson<{ deleted: boolean }>('/api/account', {
+    method: 'DELETE',
+    body: JSON.stringify(input)
+  });
+  clearNativeSessionToken();
+  return res;
+}
+
+export async function fetchUserExport(format: 'json' | 'csv'): Promise<{
+  text: string;
+  contentType: string;
+  filename: string;
+}> {
+  const native = isNativePlatform();
+  const url = resolveApiUrl(`/api/export?format=${encodeURIComponent(format)}`);
+  const headers: Record<string, string> = {};
+  if (native) {
+    const token = getNativeSessionToken();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: 'GET',
+      credentials: native ? 'omit' : 'include',
+      headers
+    });
+  } catch {
+    throw new ApiError('Нет соединения с сервером', 0, true);
+  }
+
+  if (!response.ok) {
+    let message = `HTTP ${response.status}`;
+    try {
+      const payload = (await response.json()) as { error?: string };
+      if (payload.error) message = payload.error;
+    } catch {
+      // ignore json parse error
+    }
+    throw new ApiError(message, response.status, false);
+  }
+
+  const text = await response.text();
+  const contentType =
+    response.headers.get('content-type') ??
+    (format === 'csv' ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8');
+  const cd = response.headers.get('content-disposition') ?? '';
+  const match = cd.match(/filename="([^"]+)"/i);
+  const today = new Date().toISOString().slice(0, 10);
+  const filename = match?.[1] ?? `incomecheck-export-${today}.${format}`;
+
+  return { text, contentType, filename };
+}
+
 // ==================== Offline Batch Sync ====================
 
 export function syncOfflineBatch(operations: OfflineOp[]): Promise<SyncBatchResponse> {

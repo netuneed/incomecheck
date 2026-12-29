@@ -7,6 +7,7 @@ import {
   createClient,
   createEntry,
   createExpense,
+  deleteAccount,
   deleteClient,
   deleteEntry,
   deleteExpense,
@@ -95,6 +96,7 @@ import { HeroBalance, type HeroWavePulse } from './components/HeroBalance';
 import { ExpensesCard } from './components/ExpensesCard';
 import { WaitingListCard } from './components/WaitingListCard';
 import { HistoryView } from './components/HistoryView';
+import { ClientsView } from './components/ClientsView';
 import { BottomDock } from './components/BottomDock';
 import { SettingsSheet } from './components/SettingsSheet';
 import { ExpensesSheet } from './components/ExpensesSheet';
@@ -103,6 +105,7 @@ import { TopMonthMenu } from './components/TopMonthMenu';
 import { QuickAddSheet } from './components/QuickAddSheet';
 import { PartialPaySheet } from './components/PartialPaySheet';
 import { ContactPickerDisclaimerSheet } from './components/ContactPickerDisclaimerSheet';
+import { DeleteAccountSheet } from './components/DeleteAccountSheet';
 import { TopToast, type TopToastData } from './components/TopToast';
 
 const PREFS_STORAGE_KEY = 'incomecheck_prefs_v1';
@@ -240,6 +243,10 @@ export function App() {
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [topMonthMenuOpen, setTopMonthMenuOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+  const [quickAddInitialClient, setQuickAddInitialClient] = useState<ClientItem | null>(null);
+  const [quickAddInitialStatus, setQuickAddInitialStatus] = useState<'pending' | 'received'>('received');
+  const [clientsSheetOpen, setClientsSheetOpen] = useState(false);
+  const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
   const [partialEntry, setPartialEntry] = useState<EntryItem | null>(null);
   const [heroPulse, setHeroPulse] = useState<HeroWavePulse>({ seq: 0, energy: 0, x: 0 });
   const keyboardOpen = useKeyboardOpen();
@@ -521,6 +528,11 @@ export function App() {
   // Android system Back button: close open menu/sheet -> return to Home -> minimize app
   useEffect(() => {
     return registerNativeBackHandler(() => {
+      if (deleteAccountOpen) {
+        setDeleteAccountOpen(false);
+        haptic('tap');
+        return true;
+      }
       if (contactDisclaimerOpen) {
         setContactDisclaimerOpen(false);
         haptic('tap');
@@ -563,7 +575,17 @@ export function App() {
       }
       return false;
     });
-  }, [activeTab, addOpen, calendarOpen, contactDisclaimerOpen, expensesOpen, partialEntry, settingsOpen, topMonthMenuOpen]);
+  }, [
+    activeTab,
+    addOpen,
+    calendarOpen,
+    contactDisclaimerOpen,
+    deleteAccountOpen,
+    expensesOpen,
+    partialEntry,
+    settingsOpen,
+    topMonthMenuOpen
+  ]);
 
   // Anonymous daily app_open counter (opt-out in Settings, zero PII) + Direct APK update check
   useEffect(() => {
@@ -692,8 +714,37 @@ export function App() {
     setSettingsOpen(false);
     setExpensesOpen(false);
     setAddOpen(false);
+    setDeleteAccountOpen(false);
     setPartialEntry(null);
   }, [authUser]);
+
+  const handleDeleteAccount = useCallback(
+    async (input: { password?: string; confirmSession?: boolean }) => {
+      const userId = authUser?.id;
+      await deleteAccount(input);
+      if (userId) {
+        clearPinUnlockState(userId);
+        clearAllUserLocalData(userId);
+      }
+      clearNativeSessionToken();
+      void clearLocalReminders();
+      setAuthUser(null);
+      setTelegramLink(null);
+      setPinEnabled(false);
+      setPinLocked(false);
+      setDashboard(null);
+      setOutboxCount(0);
+      setSettingsOpen(false);
+      setExpensesOpen(false);
+      setCalendarOpen(false);
+      setAddOpen(false);
+      setDeleteAccountOpen(false);
+      setPartialEntry(null);
+      setActiveTab('home');
+      showToast({ message: dict.deleteAccountDoneToast, kind: 'info' });
+    },
+    [authUser, dict.deleteAccountDoneToast, showToast]
+  );
 
   const handleUpdatePrefs = useCallback((patch: Partial<UserPrefs>) => {
     if (patch.haptics) {
@@ -824,6 +875,7 @@ export function App() {
     setPartialEntry(null);
     setCalendarOpen(false);
     setSettingsOpen(false);
+    setDeleteAccountOpen(false);
   }, []);
 
   const handlePartialReceive = useCallback(
@@ -1352,36 +1404,41 @@ export function App() {
     expensesOpen ||
     calendarOpen ||
     addOpen ||
+    clientsSheetOpen ||
+    deleteAccountOpen ||
     Boolean(partialEntry) ||
     contactDisclaimerOpen;
   const anyOverlayOpen = anyBottomSheetOpen || topMonthMenuOpen;
   const navTone: 'dark' | 'velvet-light' =
     prefs.theme === 'aura' && (addOpen || Boolean(partialEntry)) ? 'velvet-light' : 'dark';
+  const isScrollListView = activeTab === 'history' || activeTab === 'clients';
 
   return (
     <MotionConfig reducedMotion="user">
       <div className="app-viewport" vaul-drawer-wrapper="">
-        {activeTab === 'history' ? <div className="history-top-aura" aria-hidden="true" /> : null}
+        {isScrollListView ? <div className="history-top-aura" aria-hidden="true" /> : null}
         <main
-          className={`app-frame${showOfflinePill ? ' has-offline-pill' : ''}${activeTab === 'history' ? ' is-history-view' : ''}`}
+          className={`app-frame${showOfflinePill ? ' has-offline-pill' : ''}${isScrollListView ? ' is-history-view' : ''}`}
         >
-          <HeaderBar
-            month={selectedMonth}
-            currentYear={currentYear}
-            monthMenuOpen={topMonthMenuOpen}
-            dict={dict}
-            onPrevMonth={() => {
-              setTopMonthMenuOpen(false);
-              triggerHeroPulse(1.05, 0.25);
-              setSelectedMonth((m) => shiftMonth(m, -1));
-            }}
-            onNextMonth={() => {
-              setTopMonthMenuOpen(false);
-              triggerHeroPulse(1.05, 0.75);
-              setSelectedMonth((m) => shiftMonth(m, 1));
-            }}
-            onToggleMonthMenu={() => setTopMonthMenuOpen((v) => !v)}
-          />
+          {activeTab !== 'clients' ? (
+            <HeaderBar
+              month={selectedMonth}
+              currentYear={currentYear}
+              monthMenuOpen={topMonthMenuOpen}
+              dict={dict}
+              onPrevMonth={() => {
+                setTopMonthMenuOpen(false);
+                triggerHeroPulse(1.05, 0.25);
+                setSelectedMonth((m) => shiftMonth(m, -1));
+              }}
+              onNextMonth={() => {
+                setTopMonthMenuOpen(false);
+                triggerHeroPulse(1.05, 0.75);
+                setSelectedMonth((m) => shiftMonth(m, 1));
+              }}
+              onToggleMonthMenu={() => setTopMonthMenuOpen((v) => !v)}
+            />
+          ) : null}
 
           <AnimatePresence>
             {showOfflinePill ? (
@@ -1519,7 +1576,7 @@ export function App() {
                       onWavePulse={(relX) => triggerHeroPulse(1.15, relX)}
                     />
                   </motion.div>
-                ) : (
+                ) : activeTab === 'history' ? (
                   <motion.div
                     key="tab-history"
                     className="dashboard-tab-panel is-history"
@@ -1532,6 +1589,35 @@ export function App() {
                       receivedTotal={dashboard?.receivedTotal ?? 0}
                       dict={dict}
                       onSelectEntry={(entry) => setPartialEntry(entry)}
+                    />
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key="tab-clients"
+                    className="dashboard-tab-panel is-history"
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+                  >
+                    <ClientsView
+                      clients={clients}
+                      pendingEntries={dashboard?.pendingEntries ?? []}
+                      receivedEntries={dashboard?.receivedEntries ?? []}
+                      isOnline={isOnline}
+                      keyboardOpen={keyboardOpen}
+                      dict={dict}
+                      onCreateClient={handleCreateClient}
+                      onUpdateClient={handleUpdateClient}
+                      onDeleteClient={handleDeleteClient}
+                      onRequestPickContact={handleRequestPickContact}
+                      onAddDebtForClient={(client) => {
+                        setQuickAddInitialClient(client);
+                        setQuickAddInitialStatus('pending');
+                        setAddOpen(true);
+                      }}
+                      onSelectEntry={(entry) => setPartialEntry(entry)}
+                      onSheetVisibilityChange={setClientsSheetOpen}
+                      onToast={(message, kind) => showToast({ message, kind })}
                     />
                   </motion.div>
                 )}
@@ -1586,6 +1672,8 @@ export function App() {
         }}
         onAddIncome={() => {
           closeAllSheets();
+          setQuickAddInitialClient(null);
+          setQuickAddInitialStatus('received');
           triggerHeroPulse(1.35, 0.5);
           setAddOpen(true);
         }}
@@ -1598,7 +1686,7 @@ export function App() {
         notifPrefs={notifPrefs}
         user={authUser}
         entitlements={entitlements}
-        clients={clients}
+        clientsCount={clients.length}
         updateInfo={updateInfo}
         isOnline={isOnline}
         pinEnabled={pinEnabled}
@@ -1609,10 +1697,11 @@ export function App() {
         dict={dict}
         onUpdatePrefs={handleUpdatePrefs}
         onUpdateNotifPrefs={handleUpdateNotifPrefs}
-        onCreateClient={handleCreateClient}
-        onUpdateClient={handleUpdateClient}
-        onDeleteClient={handleDeleteClient}
-        onRequestPickContact={handleRequestPickContact}
+        onOpenClients={() => {
+          closeAllSheets();
+          setActiveTab('clients');
+        }}
+        onRequestDeleteAccount={() => setDeleteAccountOpen(true)}
         onUserUpdated={(nextUser) => {
           setAuthUser(nextUser);
           saveLastUser(nextUser);
@@ -1663,13 +1752,18 @@ export function App() {
         keyboardOpen={keyboardOpen}
         userSources={userSources}
         clients={clients}
+        initialClient={quickAddInitialClient}
+        initialStatus={quickAddInitialStatus}
         lastHourlyRates={dashboard?.lastHourlyRates ?? {}}
         defaultSendersBySource={defaultSendersBySource}
         dict={dict}
         onSubmit={handleCreateEntry}
         onCreateClient={handleCreateClient}
         onRequestPickContact={handleRequestPickContact}
-        onClose={() => setAddOpen(false)}
+        onClose={() => {
+          setAddOpen(false);
+          setQuickAddInitialClient(null);
+        }}
       />
 
       <PartialPaySheet
@@ -1698,6 +1792,15 @@ export function App() {
           setContactDisclaimerOpen(false);
           contactPickerCallbackRef.current = null;
         }}
+      />
+
+      <DeleteAccountSheet
+        open={deleteAccountOpen}
+        username={authUser.username}
+        isOnline={isOnline}
+        dict={dict}
+        onConfirmDelete={handleDeleteAccount}
+        onClose={() => setDeleteAccountOpen(false)}
       />
     </MotionConfig>
   );

@@ -174,7 +174,7 @@ export function ExpensesSheet({
               </Drawer.Description>
               <div className="expenses-hero-total tabular">
                 {theme === 'aura' ? (
-                  <DotMatrixText text={totalLabel} className="sheet-dot-amount" />
+                  <DotMatrixText text={totalLabel} className="sheet-dot-amount" shimmer paused={!open} />
                 ) : (
                   <span className="sheet-swiss-amount">{totalLabel}</span>
                 )}

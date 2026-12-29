@@ -12,7 +12,7 @@ export type HapticPattern =
   | 'error'
   | 'delete';
 export type NotificationChannel = 'app' | 'telegram' | 'both' | 'off';
-export type ActiveTab = 'home' | 'history';
+export type ActiveTab = 'home' | 'history' | 'clients';
 export type UserRole = 'owner' | 'user';
 export type UserPlan = 'free' | 'pro' | 'owner_lifetime';
 export type EntitlementsSource =

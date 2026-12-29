@@ -80,7 +80,7 @@ export function HeroBalance({
       <div className="hero-content">
         <h1 className="hero-amount tabular">
           {theme === 'aura' ? (
-            <DotMatrixAmount value={receivedTotal} className="hero-dot-amount" />
+            <DotMatrixAmount value={receivedTotal} className="hero-dot-amount" shimmer paused={paused} />
           ) : (
             <>
               <NumberFlow
