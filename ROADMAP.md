@@ -85,6 +85,11 @@
 - [x] **Обновленные `/privacy` и `/delete-account`**: убрана зеленая точка, добавлен светящийся круглоточечный SVG-логотип `IncomeCheck` и бесшовная верхняя аура в стиле `DESIGN.md`
 - [x] Единая версия `0.9.2` (`versionCode 11`), `59/59` тестов, `as-defender` -> `SHIP`, слепой критик (`390x844` + `1440x900`) -> `PASS`, живой Telegram webhook, подписанный `direct` APK и чистый `play` AAB, GitHub Release `v0.9.2`
 
+## `v0.9.3` - Фикс входа через Telegram на Android и бархатное свечение волн - Готово
+- [x] **Фикс CSRF при входе через Telegram на Android WebView**: на реальном Galaxy S24 поймана ошибка `403 CSRF origin check failed` при вызове `POST /api/auth/telegram/bot/start` с origin `https://localhost`; добавлен заголовок `X-Auth-Transport: bearer` в `startTelegramBotAuth` и `fetchPasskeyLoginOptions` + серверная поддержка allowlisted pre-auth origin без cookie с регрессионными тестами
+- [x] **Восстановлено выразительное бархатное свечение волн (`HeroAura.tsx` + `app.css`) без перегрева (`0 ctx.shadowBlur`)**: плавный многослойный экспоненциальный ореол на кэшированных `CanvasGradient` с мягким растворением к краям экрана и шампанско-мятным переливом на 2-й ленте + бесшовная статичная CSS-аура `--glow-hero-waves` / `--gradient-hero-waves-glow` позади `.hero-waves-band` на Auth, мобильной и Desktop Главной (`~28 FPS`, пауза на скрытой вкладке / шторках / `reduced-motion`)
+- [x] Единая версия `0.9.3` (`versionCode 12`), `60/60` тестов, `as-defender` (`profile: "app"`, живой `renderTarget`) -> `SHIP`, слепой критик (`390x844` + `1440x900` + close-up волн против эталона) -> `PASS`, выкладка на VPS с бэкапом и `/opt/incomecheck.prev`, подписанный `direct` APK (`apksigner verify` OK) и чистый `play` AAB, GitHub Release `v0.9.3`
+
 ## `v1.0.0` - Большой публичный релиз - Главная цель
 - [ ] Публичный релиз на **GitHub** (`AGPL-3.0`, тег `v1.0.0`, GitHub Releases с подписанным `direct` APK и рабочей системой обновлений поверх старой версии)
 - [ ] Стабильный релиз в **RuStore** + честный анонс со скриншотами/гифкой, `IMPORT_WITH_AI.md` и каналом обратной связи (без накрутки звезд)

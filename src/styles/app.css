@@ -206,6 +206,16 @@
     rgba(255, 255, 255, 0.025) 54%,
     rgba(0, 0, 0, 0) 70%
   );
+  --gradient-hero-waves-glow: radial-gradient(
+    ellipse 46% 44% at 50% 50%,
+    rgba(255, 247, 224, 0.18) 0%,
+    rgba(230, 215, 168, 0.105) 24%,
+    rgba(176, 206, 186, 0.044) 48%,
+    rgba(230, 215, 168, 0.012) 70%,
+    rgba(0, 0, 0, 0) 88%,
+    rgba(0, 0, 0, 0) 100%
+  );
+  --glow-hero-waves: var(--gradient-hero-waves-glow);
   --glow-hero-text: 0 0 24px rgba(255, 255, 255, 0.44), 0 0 48px rgba(255, 255, 255, 0.18);
   --glow-hero-dots: drop-shadow(0 0 7px rgba(255, 255, 255, 0.74)) drop-shadow(0 0 22px rgba(255, 248, 228, 0.48));
   --glow-hero-dots-focused: drop-shadow(0 0 10px rgba(255, 255, 255, 0.88)) drop-shadow(0 0 26px rgba(255, 248, 228, 0.62));
@@ -348,6 +358,8 @@
   --glow-pin-dot-error: 0 0 10px rgba(220, 38, 38, 0.65);
   --glow-input-focus: 0 0 0 2px rgba(255, 85, 0, 0.28);
   --gradient-dot-halo: none;
+  --gradient-hero-waves-glow: none;
+  --glow-hero-waves: none;
   --glow-hero-text: none;
   --glow-hero-dots: none;
   --glow-hero-dots-focused: none;
@@ -1172,12 +1184,29 @@ number-flow-react {
   z-index: 1;
   width: calc(100% + 32px);
   margin-inline: -16px;
-  height: 64px;
+  height: 68px;
   margin-top: 8px;
   pointer-events: none;
+  overflow: visible;
+}
+
+.hero-waves-band::before {
+  content: '';
+  position: absolute;
+  inset: -40px 0;
+  background-image: var(--glow-hero-waves);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.96;
+}
+
+[data-theme='swiss'] .hero-waves-band::before {
+  display: none;
 }
 
 .hero-waves-canvas {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   height: 100%;
@@ -3599,8 +3628,12 @@ number-flow-react {
 }
 
 .auth-waves-band {
-  height: 48px;
-  margin-top: 2px;
+  height: 54px;
+  margin-top: 4px;
+}
+
+.auth-waves-band::before {
+  inset: -32px 0;
 }
 
 .auth-stage {
@@ -6002,7 +6035,7 @@ number-flow-react {
   .app-viewport.has-desktop-sidebar .hero-waves-band {
     width: 100%;
     margin-inline: 0;
-    height: 76px;
+    height: 82px;
     margin-top: 14px;
   }
 

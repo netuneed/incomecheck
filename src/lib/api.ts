@@ -218,7 +218,8 @@ export function fetchPasskeyLoginOptions(): Promise<{
 }> {
   return requestJson('/api/auth/passkey/login/options', {
     method: 'POST',
-    body: '{}'
+    body: '{}',
+    requestBearerSession: true
   });
 }
 
@@ -309,7 +310,8 @@ export function startTelegramBotAuth(input: {
 }> {
   return requestJson('/api/auth/telegram/bot/start', {
     method: 'POST',
-    body: JSON.stringify(input)
+    body: JSON.stringify(input),
+    requestBearerSession: true
   });
 }
 

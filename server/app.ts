@@ -559,7 +559,12 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
     const hasSessionCookie = Boolean(getCookie(c, SESSION_COOKIE_NAME));
 
     if (MUTATING_METHODS.has(method) && reqPath !== '/api/telegram/webhook') {
-      if (isBearer || (wantsBearerSession(c) && !hasSessionCookie)) {
+      const isNativePreAuthStart =
+        !hasSessionCookie &&
+        reqPath === '/api/auth/telegram/bot/start' &&
+        Boolean(c.req.header('origin')?.trim());
+
+      if (isBearer || (wantsBearerSession(c) && !hasSessionCookie) || isNativePreAuthStart) {
         const reqOrigin = c.req.header('origin')?.trim();
         if (reqOrigin && !isOriginAllowed(reqOrigin, c, config)) {
           return c.json({ error: 'Origin not allowed' }, 403);

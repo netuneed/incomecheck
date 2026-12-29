@@ -1,4 +1,4 @@
-# IncomeCheck - Брендбук и дизайн-система (Aura Dark v0.9.2 - Veri + Spotify DNA)
+# IncomeCheck - Брендбук и дизайн-система (Aura Dark v0.9.3 - Veri + Spotify DNA)
 
 Единственный источник правды по визуалу, эргономике и производительности для всех экранов (`Dashboard`, `History`, `Clients`, `AuthScreen`, `PinLockScreen`, `TopToast`, все шторки, `/privacy` и `/delete-account`).
 
@@ -60,7 +60,7 @@
 ## 6. Прозрачная верхняя шторка Android (Edge-to-Edge) и производительность
 
 - Android-приложение работает в настоящем прозрачном edge-to-edge (`setDecorFitsSystemWindows(false)`, прозрачные `statusBarColor` и `navigationBarColor`, `layoutInDisplayCutoutMode = shortEdges`, `setStatusBarContrastEnforced(false)`, `overlaysWebView: true`, `windowBackground = #000000`) и передает `incomecheck:ime` в WebView при появлении клавиатуры.
-- Все градиенты `v0.6.0` - чистый статический CSS (0 канвас-анимаций, 0 `shadowBlur`), `HeroAura` плавно и непрерывно живет (`~29 FPS`, кэшированные градиенты, пауза только при скрытой вкладке, открытой шторке или `prefers-reduced-motion: reduce`), круглоточечные суммы и логотип используют легковесный GPU-слой `--gradient-dot-halo` + статичный `drop-shadow` и редкий мягкий блик раз в ~6.8 с, `-webkit-tap-highlight-color: transparent` и полное уважение `prefers-reduced-motion: reduce`.
+- Все градиенты `v0.6.0` - чистый статический CSS (0 канвас-анимаций, 0 `shadowBlur`), `HeroAura` плавно и непрерывно живет (`~28 FPS`, 3-слойное бархатное свечение на кэшированных `CanvasGradient` + статичное CSS-свечение `--glow-hero-waves` / `--gradient-hero-waves-glow` позади `.hero-waves-band`, ноль `ctx.shadowBlur`, пауза только при скрытой вкладке, открытой шторке или `prefers-reduced-motion: reduce`), круглоточечные суммы и логотип используют легковесный GPU-слой `--gradient-dot-halo` + статичный `drop-shadow` и редкий мягкий блик раз в ~8.5 с, `-webkit-tap-highlight-color: transparent` и полное уважение `prefers-reduced-motion: reduce`.
 
 ## 7. Иконка приложения, кастомные формы, виброотдача и уведомления (`v0.7.0`)
 

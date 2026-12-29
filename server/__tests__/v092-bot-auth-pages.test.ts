@@ -89,6 +89,72 @@ test('v0.9.2: Telegram Bot Deep-Link + PKCE Auth, Webhook Security, and clean /p
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
+  await t.test('Native Capacitor cross-site bot/start allows https://localhost and blocks untrusted origins + cookie CSRF', async () => {
+    const allowedWithBearer = await app.request('/api/auth/telegram/bot/start', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://localhost',
+        'Sec-Fetch-Site': 'cross-site',
+        'X-Auth-Transport': 'bearer',
+        'x-test-client-ip': '198.51.100.210'
+      },
+      body: JSON.stringify({
+        pkceChallenge: sha256Hex(crypto.randomBytes(32).toString('hex')),
+        mode: 'login',
+        deviceLabel: 'Android · IncomeCheck APK'
+      })
+    });
+    assert.equal(allowedWithBearer.status, 201);
+
+    const allowedLegacyNative = await app.request('/api/auth/telegram/bot/start', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://localhost',
+        'Sec-Fetch-Site': 'cross-site',
+        'x-test-client-ip': '198.51.100.211'
+      },
+      body: JSON.stringify({
+        pkceChallenge: sha256Hex(crypto.randomBytes(32).toString('hex')),
+        mode: 'login'
+      })
+    });
+    assert.equal(allowedLegacyNative.status, 201);
+
+    const blockedEvilOrigin = await app.request('/api/auth/telegram/bot/start', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://evil.example',
+        'Sec-Fetch-Site': 'cross-site',
+        'X-Auth-Transport': 'bearer',
+        'x-test-client-ip': '198.51.100.212'
+      },
+      body: JSON.stringify({
+        pkceChallenge: sha256Hex(crypto.randomBytes(32).toString('hex')),
+        mode: 'login'
+      })
+    });
+    assert.equal(blockedEvilOrigin.status, 403);
+
+    const blockedCookieCsrf = await app.request('/api/auth/telegram/bot/start', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://localhost',
+        'Sec-Fetch-Site': 'cross-site',
+        Cookie: 'ic_session=dummy_cookie_value_1234567890',
+        'x-test-client-ip': '198.51.100.213'
+      },
+      body: JSON.stringify({
+        pkceChallenge: sha256Hex(crypto.randomBytes(32).toString('hex')),
+        mode: 'link'
+      })
+    });
+    assert.equal(blockedCookieCsrf.status, 403);
+  });
+
   await t.test('Legacy /auth/telegram/app redirects cleanly to /', async () => {
     const res = await app.request('/auth/telegram/app?mode=login');
     assert.equal(res.status, 302);
@@ -105,7 +171,7 @@ test('v0.9.2: Telegram Bot Deep-Link + PKCE Auth, Webhook Security, and clean /p
       assert.match(html, /class="dot-matrix-brand"/, `${urlPath} must contain .dot-matrix-brand wrapper`);
       assert.match(html, /<svg[^>]*class="dot-matrix-svg"/, `${urlPath} must render inline dot-matrix SVG`);
       assert.match(html, /<circle cx="/, `${urlPath} dot-matrix SVG must render circular dots`);
-      assert.ok(html.includes('v0.9.2'), `${urlPath} footer must reflect version 0.9.2`);
+      assert.ok(html.includes('v0.9.3'), `${urlPath} footer must reflect version 0.9.3`);
     }
   });
 
