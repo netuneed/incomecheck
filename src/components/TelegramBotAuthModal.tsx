@@ -17,7 +17,6 @@ import {
   openTelegramBotDeepLink,
   subscribeNativeAppResume
 } from '../lib/nativeBridge';
-import { useIsDesktop } from '../lib/useIsDesktop';
 import type { AuthUser, TelegramLinkInfo } from '../types/finance';
 import { AuraRipple } from './AuraRipple';
 import { QrCodeSvg } from './QrCodeSvg';
@@ -64,7 +63,6 @@ export function TelegramBotAuthModal({
   onClose
 }: TelegramBotAuthModalProps) {
   const prefersReduced = useReducedMotion();
-  const isDesktop = useIsDesktop();
   const native = isNativePlatform();
 
   const [phase, setPhase] = useState<FlowPhase>('starting');
@@ -267,7 +265,6 @@ export function TelegramBotAuthModal({
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      shouldScaleBackground={!isDesktop}
       repositionInputs={false}
     >
       <Drawer.Portal>

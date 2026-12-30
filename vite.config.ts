@@ -12,7 +12,7 @@ const buildFlavor = process.env.VITE_BUILD_FLAVOR === 'play' ? 'play' : 'direct'
 
 export default defineConfig({
   define: {
-    __APP_VERSION__: JSON.stringify(pkg.version ?? '0.9.5'),
+    __APP_VERSION__: JSON.stringify(pkg.version ?? '0.9.6'),
     __BUILD_FLAVOR__: JSON.stringify(buildFlavor)
   },
   plugins: [
@@ -22,6 +22,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: [
         'favicon.svg',
+        'fonts/Bounded-SemiBold.otf',
+        'fonts/Bounded-Bold.otf',
         'icons/icon-192.svg',
         'icons/icon-512.svg',
         'icons/icon-192.png',

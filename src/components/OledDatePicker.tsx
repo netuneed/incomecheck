@@ -16,7 +16,7 @@ interface OledDatePickerProps {
   dict: CopyDictionary;
   label?: string;
   ariaLabel?: string;
-  variant?: 'velvet' | 'flat';
+  variant?: 'velvet' | 'flat' | 'pill';
   defaultOpen?: boolean;
   showQuickChips?: boolean;
 }
@@ -100,16 +100,12 @@ export function OledDatePicker({
     setOpen(false);
   });
 
-  const tomorrowYmd = useMemo(() => computeQuickExpectedDate('tomorrow'), []);
-  const fridayYmd = useMemo(() => computeQuickExpectedDate('friday'), []);
+  const tomorrowYmd = useMemo(() => computeQuickExpectedDate('tomorrow'), [todayYmd]);
+  const fridayYmd = useMemo(() => computeQuickExpectedDate('friday'), [todayYmd]);
   const cells = useMemo(() => buildCalendarCells(viewYear, viewMonthIdx), [viewYear, viewMonthIdx]);
 
   const currentYear = Number(todayYmd.slice(0, 4));
-  const selectedParts = parseYmdParts(effectiveValue);
-  const formattedTriggerDate =
-    selectedParts.year !== currentYear
-      ? `${formatShortDate(effectiveValue, dict)} ${selectedParts.year}`
-      : formatShortDate(effectiveValue, dict);
+  const formattedTriggerDate = formatShortDate(effectiveValue, dict, currentYear);
 
   const handleSelectDate = (ymd: string) => {
     haptic('tap');
@@ -125,9 +121,11 @@ export function OledDatePicker({
   };
 
   const triggerClass =
-    variant === 'velvet'
-      ? 'oled-date-trigger is-velvet-date-trigger tabular'
-      : 'oled-date-trigger tabular';
+    variant === 'pill'
+      ? 'oled-date-pill-trigger tabular'
+      : variant === 'velvet'
+        ? 'oled-date-trigger is-velvet-date-trigger tabular'
+        : 'oled-date-trigger tabular';
 
   const dialogTitle = label ?? dict.datePickerTitle;
 
@@ -324,7 +322,9 @@ export function OledDatePicker({
           setOpen(true);
         }}
       >
-        <Calendar size={15} strokeWidth={2} className="oled-date-trigger-icon" aria-hidden="true" />
+        {variant !== 'pill' ? (
+          <Calendar size={15} strokeWidth={2} className="oled-date-trigger-icon" aria-hidden="true" />
+        ) : null}
         <span className="oled-date-trigger-value">{formattedTriggerDate}</span>
       </button>
       {portalNode}

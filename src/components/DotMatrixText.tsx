@@ -1,4 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+export {
+  formatDotInputDisplay,
+  mapDisplayIndexToRawIndex,
+  mapRawCaretToDisplayIndex
+} from '../lib/caretMap';
 
 const STEP = 10;
 const RADIUS = 3.9;
@@ -234,8 +239,16 @@ interface DotPoint {
   cy: number;
 }
 
-function layoutDotMatrix(text: string): { dots: DotPoint[]; width: number; height: number } {
+interface DotMatrixLayout {
+  dots: DotPoint[];
+  width: number;
+  height: number;
+  charBoundaries: number[];
+}
+
+function layoutDotMatrix(text: string): DotMatrixLayout {
   const dots: DotPoint[] = [];
+  const charBoundaries: number[] = [];
   let cursorX = 4;
   const padY = 4;
   let hasGlyph = false;
@@ -243,6 +256,7 @@ function layoutDotMatrix(text: string): { dots: DotPoint[]; width: number; heigh
   for (let idx = 0; idx < text.length; idx += 1) {
     const ch = text[idx];
     if (ch === ' ' || ch === '\u00A0' || ch === '\u202F') {
+      charBoundaries.push(cursorX + 4);
       cursorX += SPACE_WIDTH;
       hasGlyph = false;
       continue;
@@ -250,6 +264,7 @@ function layoutDotMatrix(text: string): { dots: DotPoint[]; width: number; heigh
 
     const bitmap = GLYPHS[ch];
     if (!bitmap) {
+      charBoundaries.push(cursorX);
       cursorX += SPACE_WIDTH * 0.7;
       hasGlyph = false;
       continue;
@@ -258,6 +273,8 @@ function layoutDotMatrix(text: string): { dots: DotPoint[]; width: number; heigh
     if (hasGlyph) {
       cursorX += CHAR_GAP;
     }
+
+    charBoundaries.push(cursorX - (hasGlyph ? CHAR_GAP * 0.48 : 3));
 
     const cols = bitmap[0]?.length ?? 5;
     for (let row = 0; row < bitmap.length; row += 1) {
@@ -276,10 +293,13 @@ function layoutDotMatrix(text: string): { dots: DotPoint[]; width: number; heigh
     hasGlyph = true;
   }
 
+  charBoundaries.push(cursorX + 3);
+
   return {
     dots,
     width: Math.max(10, cursorX + 4),
-    height: GLYPH_ROWS * STEP + padY * 2
+    height: GLYPH_ROWS * STEP + padY * 2,
+    charBoundaries
   };
 }
 
@@ -356,26 +376,15 @@ export function formatDotAmount(value: number): string {
   return `${prefix}${absStr} ₽`;
 }
 
-export function formatDotInputDisplay(raw: string): string {
-  const cleaned = raw.replace(/\s+/g, '').replace(',', '.');
-  if (!cleaned) return '0 ₽';
-  const hasDot = cleaned.includes('.');
-  const [intRaw, fracRaw = ''] = cleaned.split('.');
-  const intDigits = intRaw.replace(/\D/g, '').replace(/^0+(?=\d)/, '') || '0';
-  const groupedInt = intDigits.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-  if (hasDot) {
-    const fracDigits = fracRaw.replace(/\D/g, '').slice(0, 2);
-    return `${groupedInt}.${fracDigits} ₽`;
-  }
-  return `${groupedInt} ₽`;
-}
-
 interface DotMatrixTextProps {
   text: string;
   className?: string;
   heightEm?: number;
   shimmer?: boolean;
   paused?: boolean;
+  showCaret?: boolean;
+  caretDisplayIndex?: number;
+  onSelectDisplayIndex?: (displayIndex: number) => void;
 }
 
 export function DotMatrixText({
@@ -383,13 +392,24 @@ export function DotMatrixText({
   className,
   heightEm,
   shimmer = false,
-  paused = false
+  paused = false,
+  showCaret = false,
+  caretDisplayIndex,
+  onSelectDisplayIndex
 }: DotMatrixTextProps) {
-  const { dots, width, height } = useMemo(() => layoutDotMatrix(text), [text]);
+  const { dots, width, height, charBoundaries } = useMemo(() => layoutDotMatrix(text), [text]);
   const aspectRatio = width / height;
   const rawId = useId().replace(/[^a-zA-Z0-9]/g, '');
   const { glintActive, glintCycle, motionPaused } = usePeriodicDotGlint(shimmer, paused);
   const shimmerId = `dotShimmer_${rawId}_${glintCycle}`;
+
+  const numericEnd = text.endsWith(' ₽') ? text.length - 2 : text.length;
+  const resolvedCaretIdx =
+    caretDisplayIndex !== undefined
+      ? Math.min(numericEnd, Math.max(0, caretDisplayIndex))
+      : numericEnd;
+  const caretX =
+    charBoundaries[resolvedCaretIdx] ?? charBoundaries[charBoundaries.length - 1] ?? width - 4;
 
   const svgStyle =
     heightEm !== undefined
@@ -414,6 +434,27 @@ export function DotMatrixText({
         style={svgStyle}
         fill={glintActive ? `url(#${shimmerId})` : 'currentColor'}
         aria-hidden="true"
+        onPointerDown={
+          onSelectDisplayIndex
+            ? (e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                if (rect.width <= 0) return;
+                const svgX = ((e.clientX - rect.left) / rect.width) * width;
+                let bestIdx = 0;
+                let bestDist = Infinity;
+                for (let idx = 0; idx <= numericEnd; idx += 1) {
+                  const bx = charBoundaries[idx];
+                  if (bx === undefined) continue;
+                  const dist = Math.abs(svgX - bx);
+                  if (dist < bestDist) {
+                    bestDist = dist;
+                    bestIdx = idx;
+                  }
+                }
+                onSelectDisplayIndex(bestIdx);
+              }
+            : undefined
+        }
       >
         {glintActive ? (
           <defs>
@@ -438,6 +479,16 @@ export function DotMatrixText({
         {dots.map((pt, i) => (
           <circle key={i} cx={pt.cx} cy={pt.cy} r={RADIUS} />
         ))}
+        {showCaret ? (
+          <rect
+            className="dot-matrix-caret"
+            x={Math.max(1, Math.min(width - 5, caretX - 2))}
+            y={2}
+            width={4}
+            height={height - 4}
+            rx={2}
+          />
+        ) : null}
       </svg>
     </span>
   );

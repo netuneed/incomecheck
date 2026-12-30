@@ -13,6 +13,7 @@ interface PinLockScreenProps {
   user: AuthUser;
   isOnline: boolean;
   hasPasskey: boolean;
+  offlinePendingCount?: number;
   dict: CopyDictionary;
   onUnlocked: () => void;
   onLogout: () => void;
@@ -26,12 +27,15 @@ export function PinLockScreen({
   user,
   isOnline,
   hasPasskey,
+  offlinePendingCount = 0,
   dict,
   onUnlocked,
   onLogout
 }: PinLockScreenProps) {
   const prefersReduced = useReducedMotion();
   const [digits, setDigits] = useState('');
+  const digitsRef = useRef('');
+  const [confirmLogout, setConfirmLogout] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorFlash, setErrorFlash] = useState(false);
   const [shakeCount, setShakeCount] = useState(0);
@@ -79,12 +83,14 @@ export function PinLockScreen({
       try {
         const res = await verifyPinForUser(user.id, pinValue);
         if (res.ok) {
+          digitsRef.current = '';
           setDigits('');
           setError(null);
           haptic('confirm');
           onUnlocked();
           return;
         }
+        digitsRef.current = '';
         setDigits('');
         setShakeCount((c) => c + 1);
         triggerErrorFlash();
@@ -107,17 +113,16 @@ export function PinLockScreen({
   const handleDigit = useCallback(
     (digit: string) => {
       if (checking || lockSeconds > 0) return;
+      if (digitsRef.current.length >= 4) return;
       haptic('tap');
       setError(null);
       setErrorFlash(false);
-      setDigits((prev) => {
-        if (prev.length >= 4) return prev;
-        const next = prev + digit;
-        if (next.length === 4) {
-          void submitPin(next);
-        }
-        return next;
-      });
+      const next = digitsRef.current + digit;
+      digitsRef.current = next;
+      setDigits(next);
+      if (next.length === 4) {
+        void submitPin(next);
+      }
     },
     [checking, lockSeconds, submitPin]
   );
@@ -125,7 +130,9 @@ export function PinLockScreen({
   const handleBackspace = useCallback(() => {
     if (checking) return;
     haptic('tap');
-    setDigits((prev) => prev.slice(0, -1));
+    const next = digitsRef.current.slice(0, -1);
+    digitsRef.current = next;
+    setDigits(next);
   }, [checking]);
 
   useEffect(() => {
@@ -137,6 +144,7 @@ export function PinLockScreen({
         e.preventDefault();
         handleBackspace();
       } else if (e.key === 'Escape') {
+        digitsRef.current = '';
         setDigits('');
       }
     };
@@ -308,20 +316,53 @@ export function PinLockScreen({
         </motion.div>
 
         <div className="pin-footer">
-          <motion.button
-            type="button"
-            className="pin-logout-btn"
-            onClick={() => {
-              haptic('delete');
-              onLogout();
-            }}
-            whileTap={prefersReduced ? undefined : { scale: 0.95 }}
-            transition={KEY_SPRING}
-          >
-            <AuraRipple tone="ghost" />
-            <LogOut size={16} strokeWidth={2} aria-hidden="true" />
-            <span>{dict.pinLogoutButton}</span>
-          </motion.button>
+          {confirmLogout ? (
+            <div className="pin-logout-confirm">
+              <p className="form-error">{dict.settingsLogoutOfflineWarn(offlinePendingCount)}</p>
+              <div className="two-col-grid">
+                <button
+                  type="button"
+                  className="secondary-action-btn"
+                  onClick={() => {
+                    haptic('tap');
+                    setConfirmLogout(false);
+                  }}
+                >
+                  {dict.settingsCancel}
+                </button>
+                <button
+                  type="button"
+                  className="danger-action-btn"
+                  onClick={() => {
+                    haptic('delete');
+                    onLogout();
+                  }}
+                >
+                  {dict.settingsLogoutConfirm}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <motion.button
+              type="button"
+              className="pin-logout-btn"
+              onClick={() => {
+                if (offlinePendingCount > 0) {
+                  haptic('warning');
+                  setConfirmLogout(true);
+                  return;
+                }
+                haptic('delete');
+                onLogout();
+              }}
+              whileTap={prefersReduced ? undefined : { scale: 0.95 }}
+              transition={KEY_SPRING}
+            >
+              <AuraRipple tone="ghost" />
+              <LogOut size={16} strokeWidth={2} aria-hidden="true" />
+              <span>{dict.pinLogoutButton}</span>
+            </motion.button>
+          )}
         </div>
       </main>
     </div>

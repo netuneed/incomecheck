@@ -1,4 +1,5 @@
 import type { AuthUser, DashboardPayload, EntryItem, ExpenseItem, OfflineOp } from '../types/finance';
+import { clampBillingDay, getTodayYmd } from './format';
 import { clearNativeSessionToken } from './nativeBridge';
 import { clearPinForUser } from './pinCrypto';
 
@@ -93,15 +94,16 @@ export function getCachedDashboard(userId: string, month: string): DashboardPayl
   if (availableKeys.length === 0) return null;
   // Clone another cached month's cross-month pending entries & expenses for offline month browsing
   const fallback = blob.months[availableKeys[0]];
-  return {
+  return recomputeDashboardTotals({
     ...fallback,
     month,
+    today: getTodayYmd(),
     receivedTotal: 0,
     receivedEntries: [],
     afterExpenses: -fallback.expensesTotal,
     expenses: fallback.expenses.map((e) => ({ ...e, paid: false, paidAt: null })),
     expensesPaidTotal: 0
-  };
+  });
 }
 
 export function saveCachedDashboard(userId: string, payload: DashboardPayload): void {
@@ -200,10 +202,14 @@ function recomputeDashboardTotals(dash: DashboardPayload): DashboardPayload {
   const pendingTotal = dash.pendingEntries.reduce((acc, item) => acc + item.remainingAmount, 0);
   const expensesTotal = dash.expenses.reduce((acc, item) => acc + item.amount, 0);
   const expensesPaidTotal = dash.expenses.reduce((acc, item) => acc + (item.paid ? item.amount : 0), 0);
-  const currentDay = Number(dash.today.slice(8, 10)) || 1;
+  const isCurrentMonth = dash.month === dash.today.slice(0, 7);
+  const referenceDay = isCurrentMonth ? Number(dash.today.slice(8, 10)) || 1 : 1;
   const unpaid = dash.expenses.filter((e) => !e.paid);
   const nextExpense =
-    unpaid.find((e) => e.billingDay >= currentDay) ?? unpaid[0] ?? dash.expenses[0] ?? null;
+    unpaid.find((e) => clampBillingDay(e.billingDay, dash.month) >= referenceDay) ??
+    unpaid[0] ??
+    dash.expenses[0] ??
+    null;
 
   return {
     ...dash,
@@ -228,6 +234,7 @@ export function applyOfflineOpToDashboard(
     const p = op.payload;
     const createdAt = p.createdAt ?? today;
     const isReceived = p.status === 'received';
+    const resolvedSource = (p.source?.trim() || p.sender?.trim() || 'Оплата').slice(0, 60);
     const item: EntryItem = {
       id: p.id,
       clientId: p.clientId ?? null,
@@ -235,7 +242,7 @@ export function applyOfflineOpToDashboard(
       paidAmount: isReceived ? p.amount : 0,
       remainingAmount: isReceived ? 0 : p.amount,
       status: p.status,
-      source: p.source,
+      source: resolvedSource,
       sender: p.sender ?? null,
       hours: p.hours ?? null,
       hourlyRate: p.hourlyRate ?? null,
@@ -254,15 +261,15 @@ export function applyOfflineOpToDashboard(
         : current.receivedEntries;
 
     const nextRates =
-      p.hourlyRate && p.source
-        ? { ...current.lastHourlyRates, [p.source]: p.hourlyRate }
+      p.hourlyRate && resolvedSource
+        ? { ...current.lastHourlyRates, [resolvedSource]: p.hourlyRate }
         : current.lastHourlyRates;
 
-    const nextMonthsWithEntries = Array.from(
-      new Set([...(current.monthsWithEntries ?? []), entryMonth])
-    )
-      .sort()
-      .reverse();
+    const nextMonthsWithEntries = isReceived
+      ? Array.from(new Set([...(current.monthsWithEntries ?? []), entryMonth]))
+          .sort()
+          .reverse()
+      : (current.monthsWithEntries ?? []);
 
     return recomputeDashboardTotals({
       ...current,

@@ -180,7 +180,7 @@ export function AuthScreen({
       onAuthenticated(res.user, res.passkeyCount);
     } catch (err) {
       haptic('error');
-      setError(err instanceof Error ? err.message : 'Ошибка входа');
+      setError(err instanceof Error ? err.message : dict.errorAuthLoginGeneric);
     } finally {
       submitLockRef.current = false;
       setBusy(false);
@@ -228,7 +228,7 @@ export function AuthScreen({
       onAuthenticated(res.user, 0, null);
     } catch (err) {
       haptic('error');
-      const message = err instanceof Error ? err.message : 'Ошибка регистрации';
+      const message = err instanceof Error ? err.message : dict.errorAuthRegisterGeneric;
       if (!needsOwnerSetup && isInviteRelatedError(message)) {
         revealInviteField(true);
       }
@@ -257,7 +257,7 @@ export function AuthScreen({
         setError(null);
       } else {
         haptic('error');
-        setError(err instanceof Error ? err.message : 'Не удалось войти по Passkey');
+        setError(err instanceof Error ? err.message : dict.errorPasskeyGeneric);
       }
     } finally {
       passkeyLockRef.current = false;
@@ -329,8 +329,6 @@ export function AuthScreen({
     prefs.lang === 'hybrid' ? 'EN / RU' : prefs.lang === 'ru' ? 'RU' : 'EN';
 
   const anyBusy = busy || passkeyBusy || telegramModalOpen;
-  const sparkPrimary = prefs.theme === 'swiss' ? '#FF5500' : '#8AB99E';
-  const sparkSecondary = prefs.theme === 'swiss' ? '#EFECE4' : '#E6D7A8';
 
   const viewKey = !needsOwnerSetup && mode === 'login' ? 'login' : 'register';
   const activeErrorMessage = error ?? offlineHint ?? null;
@@ -407,9 +405,9 @@ export function AuthScreen({
             <section className="auth-hero" aria-label="IncomeCheck">
               <motion.h1
                 className="auth-brand-title"
-                initial={prefersReduced ? false : { opacity: 0, y: 10, filter: 'blur(6px)' }}
-                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                transition={{ duration: 0.42, delay: 0.04, ease: STAGE_EASE }}
+                initial={prefersReduced ? false : { opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.36, delay: 0.04, ease: STAGE_EASE }}
               >
                 {prefs.theme === 'aura' ? (
                   <DotMatrixText
@@ -463,16 +461,10 @@ export function AuthScreen({
                   <motion.div
                     key="auth-login"
                     className="auth-form-stack"
-                    initial={
-                      prefersReduced ? { opacity: 0 } : { opacity: 0, y: 12, filter: 'blur(7px)' }
-                    }
-                    animate={
-                      prefersReduced ? { opacity: 1 } : { opacity: 1, y: 0, filter: 'blur(0px)' }
-                    }
-                    exit={
-                      prefersReduced ? { opacity: 0 } : { opacity: 0, y: -10, filter: 'blur(6px)' }
-                    }
-                    transition={{ duration: 0.28, ease: STAGE_EASE }}
+                    initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 10 }}
+                    animate={prefersReduced ? { opacity: 1 } : { opacity: 1, y: 0 }}
+                    exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -8 }}
+                    transition={{ duration: 0.24, ease: STAGE_EASE }}
                   >
                     <h2 className="auth-stage-title">{dict.authLoginTitle}</h2>
 
@@ -530,8 +522,6 @@ export function AuthScreen({
                         </div>
 
                         <ClickSpark
-                          sparkColor={sparkPrimary}
-                          secondaryColor={sparkSecondary}
                           sparkCount={10}
                           sparkRadius={48}
                           sparkSize={12}
@@ -609,16 +599,10 @@ export function AuthScreen({
                   <motion.div
                     key="auth-register"
                     className="auth-form-stack"
-                    initial={
-                      prefersReduced ? { opacity: 0 } : { opacity: 0, y: 12, filter: 'blur(7px)' }
-                    }
-                    animate={
-                      prefersReduced ? { opacity: 1 } : { opacity: 1, y: 0, filter: 'blur(0px)' }
-                    }
-                    exit={
-                      prefersReduced ? { opacity: 0 } : { opacity: 0, y: -10, filter: 'blur(6px)' }
-                    }
-                    transition={{ duration: 0.28, ease: STAGE_EASE }}
+                    initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 10 }}
+                    animate={prefersReduced ? { opacity: 1 } : { opacity: 1, y: 0 }}
+                    exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -8 }}
+                    transition={{ duration: 0.24, ease: STAGE_EASE }}
                   >
                     <h2 className="auth-stage-title">
                       {needsOwnerSetup ? dict.authOwnerSetupTitle : dict.authRegisterTitle}
@@ -737,8 +721,6 @@ export function AuthScreen({
                         ) : null}
 
                         <ClickSpark
-                          sparkColor={sparkPrimary}
-                          secondaryColor={sparkSecondary}
                           sparkCount={10}
                           sparkRadius={48}
                           sparkSize={12}

@@ -59,14 +59,16 @@ import {
   resolveApiUrl,
   sendTestLocalNotification,
   setHapticMode,
+  shareNativeExportFile,
   type LocalNotificationPermissionState
 } from '../lib/nativeBridge';
 import { clearPinForUser, isPinCryptoSupported, setPinForUser } from '../lib/pinCrypto';
 import { isTelemetryEnabled, setTelemetryEnabled } from '../lib/telemetry';
-import { useIsDesktop } from '../lib/useIsDesktop';
+import { isPersistentDockOrPortalTarget } from '../lib/uiHelpers';
 import type {
   AdminMetricsPayload,
   ApiTokenItem,
+  AuraPaletteId,
   AuthUser,
   EntitlementsFlags,
   HapticMode,
@@ -130,10 +132,6 @@ const REMINDER_TIME_OPTIONS = [
 
 const MENU_EASE = [0.23, 1, 0.32, 1] as const;
 
-function isPersistentNavTarget(target: EventTarget | null): boolean {
-  return target instanceof Element && Boolean(target.closest('.persistent-bottom-nav'));
-}
-
 export function SettingsSheet({
   open,
   prefs,
@@ -164,7 +162,6 @@ export function SettingsSheet({
   onClose
 }: SettingsSheetProps) {
   const prefersReduced = useReducedMotion();
-  const isDesktop = useIsDesktop();
   const [passkeys, setPasskeys] = useState<PasskeyItem[]>([]);
   const [invites, setInvites] = useState<InviteItem[]>([]);
   const [tokens, setTokens] = useState<ApiTokenItem[]>([]);
@@ -220,6 +217,37 @@ export function SettingsSheet({
 
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
+  const actionLockRef = useRef(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const runAction = useCallback(
+    async (task: () => Promise<void>, fallbackError?: string) => {
+      if (actionLockRef.current) return;
+      actionLockRef.current = true;
+      setBusyAction(true);
+      try {
+        await task();
+      } catch (err) {
+        haptic('error');
+        onToast(
+          err instanceof Error && err.message ? err.message : (fallbackError ?? dict.errorActionGeneric),
+          'warn'
+        );
+      } finally {
+        actionLockRef.current = false;
+        setBusyAction(false);
+      }
+    },
+    [dict.errorActionGeneric, onToast]
+  );
 
   const supportsWebAuthn = typeof window !== 'undefined' && browserSupportsWebAuthn();
   const supportsPinCrypto = isPinCryptoSupported();
@@ -363,7 +391,7 @@ export function SettingsSheet({
       onToast(dict.settingsTelegramUnlinkedToast, 'info');
     } catch (err) {
       haptic('error');
-      setTelegramError(err instanceof Error ? err.message : 'Не удалось отвязать Telegram');
+      setTelegramError(err instanceof Error ? err.message : dict.errorTelegramUnlinkGeneric);
     } finally {
       setTelegramBusy(false);
     }
@@ -385,7 +413,7 @@ export function SettingsSheet({
       );
     } catch (err) {
       haptic('error');
-      setTelegramError(err instanceof Error ? err.message : 'Ошибка обновления уведомлений');
+      setTelegramError(err instanceof Error ? err.message : dict.errorTelegramNotifGeneric);
     } finally {
       setTelegramBusy(false);
     }
@@ -396,7 +424,13 @@ export function SettingsSheet({
     try {
       await navigator.clipboard.writeText(value);
       setCopiedKey(key);
-      window.setTimeout(() => setCopiedKey((curr) => (curr === key ? null : curr)), 2200);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedKey((curr) => (curr === key ? null : curr));
+        copyTimerRef.current = null;
+      }, 2200);
     } catch {
       // ignore clipboard errors
     }
@@ -425,7 +459,7 @@ export function SettingsSheet({
       onToast(dict.settingsPinSavedToast, 'success');
     } catch (err) {
       haptic('error');
-      setPinError(err instanceof Error ? err.message : 'Ошибка сохранения PIN');
+      setPinError(err instanceof Error ? err.message : dict.errorPinSaveGeneric);
     }
   };
 
@@ -453,7 +487,7 @@ export function SettingsSheet({
     } catch (err) {
       if (!(err instanceof Error && err.name === 'NotAllowedError')) {
         haptic('error');
-        setPasskeyError(err instanceof Error ? err.message : 'Не удалось добавить Passkey');
+        setPasskeyError(err instanceof Error ? err.message : dict.errorPasskeyGeneric);
       }
     } finally {
       setPasskeyBusy(false);
@@ -462,23 +496,19 @@ export function SettingsSheet({
 
   const handleDeletePasskey = async (id: string) => {
     haptic('delete');
-    setBusyAction(true);
-    try {
+    await runAction(async () => {
       await deletePasskey(id);
       const next = passkeys.filter((p) => p.id !== id);
       setPasskeys(next);
       onPasskeyCountChanged(next.length);
       onToast(dict.settingsPasskeyDeletedToast, 'info');
-    } finally {
-      setBusyAction(false);
-    }
+    });
   };
 
   const handleCreateInvite = async (e: FormEvent) => {
     e.preventDefault();
     haptic('tap');
-    setBusyAction(true);
-    try {
+    await runAction(async () => {
       const res = await createInvite({
         label: inviteLabel.trim() || undefined,
         maxUses: inviteMaxUses,
@@ -490,47 +520,36 @@ export function SettingsSheet({
       setInviteLabel('');
       setInvites((prev) => [res.invite, ...prev]);
       haptic('confirm');
-    } finally {
-      setBusyAction(false);
-    }
+    });
   };
 
   const handleRevokeInvite = async (id: string) => {
     haptic('delete');
-    setBusyAction(true);
-    try {
+    await runAction(async () => {
       await revokeInvite(id);
       setInvites((prev) => prev.map((inv) => (inv.id === id ? { ...inv, active: false } : inv)));
-    } finally {
-      setBusyAction(false);
-    }
+    });
   };
 
   const handleCreateToken = async (e: FormEvent) => {
     e.preventDefault();
     haptic('tap');
     const label = tokenLabel.trim() || 'CLI / AI';
-    setBusyAction(true);
-    try {
+    await runAction(async () => {
       const res = await createApiToken(label);
       setCreatedToken(res.token);
       setTokenLabel('');
       setTokens((prev) => [res.tokenMeta, ...prev]);
       haptic('confirm');
-    } finally {
-      setBusyAction(false);
-    }
+    });
   };
 
   const handleRevokeToken = async (id: string) => {
     haptic('delete');
-    setBusyAction(true);
-    try {
+    await runAction(async () => {
       await revokeApiToken(id);
       setTokens((prev) => prev.filter((tok) => tok.id !== id));
-    } finally {
-      setBusyAction(false);
-    }
+    });
   };
 
   const handleLogoutClick = () => {
@@ -550,22 +569,32 @@ export function SettingsSheet({
     setExportBusy(format);
     try {
       const { text, contentType, filename } = await fetchUserExport(format);
-      const blob = new Blob([text], { type: contentType });
 
-      if (isNativeAndroid() && typeof navigator.share === 'function') {
+      // PB-04: On native Android WebView, never fake a blob: anchor download.
+      // Use FileProvider + ACTION_SEND first, falling back honestly to clipboard copy.
+      if (isNativeAndroid()) {
+        const shared = await shareNativeExportFile({
+          filename,
+          mimeType: contentType,
+          content: text,
+          title: filename
+        });
+        if (shared) {
+          haptic('confirm');
+          onToast(dict.settingsExportDoneToast(format), 'success');
+          return;
+        }
         try {
-          const file = new File([blob], filename, { type: contentType });
-          if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
-            await navigator.share({ files: [file], title: filename });
-            haptic('confirm');
-            onToast(dict.settingsExportDoneToast(format), 'success');
-            return;
-          }
+          await navigator.clipboard.writeText(text);
+          haptic('confirm');
+          onToast(dict.settingsExportCopiedToast(format), 'success');
+          return;
         } catch {
-          // Fallback to blob anchor download / clipboard
+          throw new Error(dict.settingsExportErrorToast);
         }
       }
 
+      const blob = new Blob([text], { type: contentType });
       const blobUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = blobUrl;
@@ -578,6 +607,9 @@ export function SettingsSheet({
       haptic('confirm');
       onToast(dict.settingsExportDoneToast(format), 'success');
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return;
+      }
       haptic('error');
       onToast(err instanceof Error ? err.message : dict.settingsExportErrorToast, 'warn');
     } finally {
@@ -586,9 +618,7 @@ export function SettingsSheet({
   };
 
   const handleCopyAiImportPrompt = async () => {
-    const promptText =
-      'Помоги сверить мои операции из банковской выписки (Сбер, Т-Банк, Альфа, ВТБ, Ozon и др.) с IncomeCheck строго по протоколу Proposal -> Confirm + Undo (см. IMPORT_WITH_AI.md). Не спрашивай логины, пароли, СМС-коды и номера карт. Сначала переведи операции в JSON/CSV (date, amount, direction, title, subtitle, message, phone, telegram), запусти reconcile-preview, покажи сводную таблицу и примени reconcile-apply только после моего подтверждения.';
-    await copyText(promptText, 'ai-prompt');
+    await copyText(dict.settingsAiImportPrompt, 'ai-prompt');
     onToast(dict.settingsAiImportPromptCopied, 'success');
   };
 
@@ -611,7 +641,7 @@ export function SettingsSheet({
       onToast(dict.settingsLicenseRedeemedToast, 'success');
     } catch (err) {
       haptic('error');
-      setRedeemError(err instanceof Error ? err.message : 'Не удалось активировать ключ');
+      setRedeemError(err instanceof Error ? err.message : dict.errorLicenseRedeemGeneric);
     } finally {
       setRedeemBusy(false);
     }
@@ -620,10 +650,10 @@ export function SettingsSheet({
   const handleCreateLicenseKey = async (durationDays: number | null) => {
     if (IS_PLAY_FLAVOR) return;
     haptic('tap');
-    setBusyAction(true);
-    try {
+    await runAction(async () => {
       const res = await createLicenseKey({
-        label: durationDays === null ? 'Pro навсегда' : `Pro ${durationDays} дн.`,
+        label:
+          durationDays === null ? dict.settingsLicenseLabelLifetime : dict.settingsLicenseLabel30d,
         durationDays,
         source: 'manual_gift'
       });
@@ -631,24 +661,16 @@ export function SettingsSheet({
       setLicenseKeys((prev) => [res.licenseKey, ...prev]);
       haptic('confirm');
       onToast(dict.settingsLicenseCreatedToast, 'success');
-    } catch (err) {
-      haptic('error');
-      onToast(err instanceof Error ? err.message : 'Ошибка создания ключа', 'warn');
-    } finally {
-      setBusyAction(false);
-    }
+    }, dict.errorLicenseCreateGeneric);
   };
 
   const handleRevokeLicenseKey = async (id: string) => {
     if (IS_PLAY_FLAVOR) return;
     haptic('delete');
-    setBusyAction(true);
-    try {
+    await runAction(async () => {
       await revokeLicenseKey(id);
       setLicenseKeys((prev) => prev.map((k) => (k.id === id ? { ...k, active: false } : k)));
-    } finally {
-      setBusyAction(false);
-    }
+    });
   };
 
   const handleToggleTelemetry = () => {
@@ -692,6 +714,16 @@ export function SettingsSheet({
     { id: 'swiss', label: dict.themeSwiss }
   ];
 
+  const auraPalettes: Array<{ id: AuraPaletteId; label: string; sub: string }> = [
+    { id: 'original', label: dict.auraPaletteOriginal, sub: dict.auraPaletteOriginalSub },
+    { id: 'semantic', label: dict.auraPaletteSemantic, sub: dict.auraPaletteSemanticSub }
+  ];
+
+  const roleBadgeLabel =
+    user.role === 'owner' ? dict.settingsOwnerBadge : dict.settingsUserBadge;
+  const showSeparateRoleBadge =
+    planBadgeLabel.trim().toLowerCase() !== roleBadgeLabel.trim().toLowerCase();
+
   const langs: Array<{ id: LangMode; label: string }> = [
     { id: 'hybrid', label: dict.langHybrid },
     { id: 'ru', label: dict.langRu },
@@ -729,7 +761,7 @@ export function SettingsSheet({
 
   const localNotifActive = notifPrefs.channel === 'app' || notifPrefs.channel === 'both';
   const showAndroidDeniedHint = nativePlatform && localNotifActive && notifPerm === 'denied';
-  const appVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.9.5';
+  const appVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.9.6';
 
   return (
     <>
@@ -738,7 +770,6 @@ export function SettingsSheet({
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      shouldScaleBackground={!isDesktop}
       repositionInputs={false}
     >
       <Drawer.Portal>
@@ -746,10 +777,10 @@ export function SettingsSheet({
         <Drawer.Content
           className={`vaul-content is-settings-sheet${keyboardOpen ? ' is-keyboard-open' : ''}`}
           onPointerDownOutside={(e) => {
-            if (isPersistentNavTarget(e.target)) e.preventDefault();
+            if (isPersistentDockOrPortalTarget(e.target)) e.preventDefault();
           }}
           onInteractOutside={(e) => {
-            if (isPersistentNavTarget(e.target)) e.preventDefault();
+            if (isPersistentDockOrPortalTarget(e.target)) e.preventDefault();
           }}
         >
           {/* Quiet lilac-graphite header spotlight dissolving into pure #000000 */}
@@ -795,6 +826,39 @@ export function SettingsSheet({
                   ))}
                 </div>
               </div>
+
+              {prefs.theme === 'aura' ? (
+                <div className="field-group">
+                  <span className="field-label">{dict.auraPaletteLabel}</span>
+                  <div
+                    className="segmented-row is-palette-row"
+                    role="radiogroup"
+                    aria-label={dict.auraPaletteLabel}
+                  >
+                    {auraPalettes.map((item) => {
+                      const active = prefs.auraPalette === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          className={
+                            active ? 'segment-btn is-palette-btn is-active' : 'segment-btn is-palette-btn'
+                          }
+                          onClick={() => {
+                            haptic('tab');
+                            onUpdatePrefs({ auraPalette: item.id });
+                          }}
+                        >
+                          <span className="palette-btn-title">{item.label}</span>
+                          <span className="palette-btn-sub">{item.sub}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
 
               <div className="field-group">
                 <span className="field-label">{dict.languageLabel}</span>
@@ -890,9 +954,13 @@ export function SettingsSheet({
                     </button>
                   ))}
                 </div>
-                {telegramNotifNote ? (
-                  <p className="settings-quiet-hint">{telegramNotifNote}</p>
-                ) : null}
+                <div className="css-grid-collapse" data-open={telegramNotifNote ? 'true' : 'false'}>
+                  <div className="css-grid-collapse-inner">
+                    {telegramNotifNote ? (
+                      <p className="settings-quiet-hint">{telegramNotifNote}</p>
+                    ) : null}
+                  </div>
+                </div>
               </div>
 
               {notifPrefs.channel !== 'off' ? (
@@ -1018,9 +1086,13 @@ export function SettingsSheet({
                 </div>
               ) : null}
 
-              {showAndroidDeniedHint ? (
-                <p className="settings-quiet-hint is-warn">{dict.notifPermissionDeniedHint}</p>
-              ) : null}
+              <div className="css-grid-collapse" data-open={showAndroidDeniedHint ? 'true' : 'false'}>
+                <div className="css-grid-collapse-inner">
+                  {showAndroidDeniedHint ? (
+                    <p className="settings-quiet-hint is-warn">{dict.notifPermissionDeniedHint}</p>
+                  ) : null}
+                </div>
+              </div>
 
               <motion.button
                 type="button"
@@ -1175,7 +1247,11 @@ export function SettingsSheet({
                   ) : null}
                 </div>
 
-                {passkeyError ? <p className="form-error">{passkeyError}</p> : null}
+                <div className="css-grid-collapse" data-open={passkeyError ? 'true' : 'false'}>
+                  <div className="css-grid-collapse-inner">
+                    {passkeyError ? <p className="form-error">{passkeyError}</p> : null}
+                  </div>
+                </div>
 
                 {passkeys.length > 0 ? (
                   <div className="settings-item-list">
@@ -1254,7 +1330,11 @@ export function SettingsSheet({
                   />
                 ) : null}
 
-                {telegramError ? <p className="form-error">{telegramError}</p> : null}
+                <div className="css-grid-collapse" data-open={telegramError ? 'true' : 'false'}>
+                  <div className="css-grid-collapse-inner">
+                    {telegramError ? <p className="form-error">{telegramError}</p> : null}
+                  </div>
+                </div>
 
                 {telegramLink ? (
                   <div className="settings-row-between settings-switch-row">
@@ -1703,9 +1783,9 @@ export function SettingsSheet({
                   </div>
                   <div className="settings-inline-actions">
                     <span className="role-pill">{planBadgeLabel}</span>
-                    <span className="role-pill is-subtle">
-                      {user.role === 'owner' ? dict.settingsOwnerBadge : dict.settingsUserBadge}
-                    </span>
+                    {showSeparateRoleBadge ? (
+                      <span className="role-pill is-subtle">{roleBadgeLabel}</span>
+                    ) : null}
                   </div>
                 </div>
               </div>

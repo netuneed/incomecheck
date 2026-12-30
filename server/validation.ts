@@ -132,19 +132,23 @@ export const createApiTokenSchema = z.object({
   label: z.string().trim().min(1).max(60)
 });
 
+const clientTagSchema = z.string().trim().min(1).max(24);
+
 export const createClientSchema = z.object({
   id: z.string().uuid().optional(),
   name: z.string().trim().min(1, 'Укажите имя клиента').max(80),
   phone: z.string().trim().max(40).optional().nullable(),
   telegram: z.string().trim().max(80).optional().nullable(),
-  note: z.string().trim().max(240).optional().nullable()
+  note: z.string().trim().max(240).optional().nullable(),
+  tags: z.array(clientTagSchema).max(10).optional()
 });
 
 export const updateClientSchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   phone: z.string().trim().max(40).optional().nullable(),
   telegram: z.string().trim().max(80).optional().nullable(),
-  note: z.string().trim().max(240).optional().nullable()
+  note: z.string().trim().max(240).optional().nullable(),
+  tags: z.array(clientTagSchema).max(10).optional()
 });
 
 export const createEntrySchema = z.object({
@@ -152,7 +156,7 @@ export const createEntrySchema = z.object({
   clientId: z.string().uuid().optional().nullable(),
   amount: z.number().finite().positive().max(100_000_000),
   status: z.enum(['pending', 'received']),
-  source: z.string().trim().min(1).max(60),
+  source: z.string().trim().max(60).optional(),
   sender: z.string().trim().max(80).optional().nullable(),
   hours: z.number().finite().positive().max(744).optional().nullable(),
   hourlyRate: z.number().finite().positive().max(1_000_000).optional().nullable(),

@@ -15,6 +15,7 @@ interface TopToastProps {
   toast: TopToastData | null;
   undoLabel: string;
   dismissAria: string;
+  hasSidebar?: boolean;
   onUndo: () => void;
   onDismiss: () => void;
 }
@@ -32,7 +33,14 @@ function ToastLeadingIcon({ kind, offline }: { kind: ToastKind; offline?: boolea
   return <Sparkles size={17} strokeWidth={2.1} className="top-toast-icon is-info" aria-hidden="true" />;
 }
 
-export function TopToast({ toast, undoLabel, dismissAria, onUndo, onDismiss }: TopToastProps) {
+export function TopToast({
+  toast,
+  undoLabel,
+  dismissAria,
+  hasSidebar = false,
+  onUndo,
+  onDismiss
+}: TopToastProps) {
   const prefersReduced = useReducedMotion();
 
   const handleDragEnd = (_event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
@@ -42,7 +50,11 @@ export function TopToast({ toast, undoLabel, dismissAria, onUndo, onDismiss }: T
   };
 
   return (
-    <div className="top-toast-anchor" aria-live="polite" aria-atomic="true">
+    <div
+      className={hasSidebar ? 'top-toast-anchor has-desktop-sidebar' : 'top-toast-anchor'}
+      aria-live="polite"
+      aria-atomic="true"
+    >
       <AnimatePresence mode="wait">
         {toast ? (
           <motion.div

@@ -155,6 +155,7 @@ export interface ClientRow {
   phone: string | null;
   telegram: string | null;
   note: string | null;
+  tags_json?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -274,6 +275,11 @@ function runAdditiveMigrations(db: DatabaseSync): void {
   // v0.9.2: tg_chat_id on telegram_identities for future bot reminders
   if (!hasColumn(db, 'telegram_identities', 'tg_chat_id')) {
     db.exec('ALTER TABLE telegram_identities ADD COLUMN tg_chat_id TEXT;');
+  }
+
+  // v0.9.6: client tags_json for structured client tags (Variant A)
+  if (!hasColumn(db, 'clients', 'tags_json')) {
+    db.exec("ALTER TABLE clients ADD COLUMN tags_json TEXT NOT NULL DEFAULT '[]';");
   }
 }
 
@@ -463,6 +469,7 @@ export function createDatabase(dbFilePath?: string, options: CreateDatabaseOptio
       phone TEXT,
       telegram TEXT,
       note TEXT,
+      tags_json TEXT NOT NULL DEFAULT '[]',
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );

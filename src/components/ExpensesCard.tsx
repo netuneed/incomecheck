@@ -19,6 +19,9 @@ interface ExpensesCardProps {
 
 const CARD_SPRING = { type: 'spring' as const, stiffness: 460, damping: 24 };
 
+const NUMBER_SPIN_TIMING = { duration: 420, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' };
+const NUMBER_TRANSFORM_TIMING = { duration: 360, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' };
+
 function DotSep() {
   return (
     <svg className="dot-sep-svg" width="4" height="4" viewBox="0 0 4 4" aria-hidden="true">
@@ -78,9 +81,11 @@ export function ExpensesCard({
         <p className="expenses-total tabular">
           <NumberFlow
             value={Math.round(expensesTotal)}
-            locales="ru-RU"
+            locales={dict.locale}
             format={{ useGrouping: true, maximumFractionDigits: 0 }}
             suffix=" ₽"
+            spinTiming={NUMBER_SPIN_TIMING}
+            transformTiming={NUMBER_TRANSFORM_TIMING}
             respectMotionPreference
           />
         </p>
@@ -101,12 +106,20 @@ export function ExpensesCard({
           )}
         </span>
 
-        <span className="expenses-after-value tabular">
+        <span
+          className={
+            afterExpenses < 0
+              ? 'expenses-after-value is-negative tabular'
+              : 'expenses-after-value tabular'
+          }
+        >
           <NumberFlow
             value={Math.round(afterExpenses)}
-            locales="ru-RU"
+            locales={dict.locale}
             format={{ useGrouping: true, maximumFractionDigits: 0 }}
             suffix=" ₽"
+            spinTiming={NUMBER_SPIN_TIMING}
+            transformTiming={NUMBER_TRANSFORM_TIMING}
             respectMotionPreference
           />
         </span>

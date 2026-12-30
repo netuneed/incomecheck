@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Calendar, Clock, Pencil, RotateCcw, Search, Trash2, User, X } from 'lucide-react';
 import type { CopyDictionary } from '../i18n/dictionary';
 import type { EntryItem, ThemeId } from '../types/finance';
+import { getEntryDisplayTitle, normalizeSearchText } from '../lib/contacts';
 import { formatRubles, formatShortDate } from '../lib/format';
 import { haptic } from '../lib/nativeBridge';
 import { AuraRipple } from './AuraRipple';
@@ -10,6 +11,7 @@ import { DotMatrixAmount } from './DotMatrixText';
 interface HistoryViewProps {
   entries: EntryItem[];
   receivedTotal: number;
+  selectedMonth?: string;
   theme: ThemeId;
   isDesktop: boolean;
   dict: CopyDictionary;
@@ -29,6 +31,7 @@ function DotSep() {
 export function HistoryView({
   entries,
   receivedTotal,
+  selectedMonth,
   theme,
   isDesktop,
   dict,
@@ -38,26 +41,41 @@ export function HistoryView({
 }: HistoryViewProps) {
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
-  const normalizedQuery = query.trim().toLowerCase();
+  const normalizedQuery = normalizeSearchText(query);
+
+  // Reset stale filter when switching months so empty months never trap a prior search (PB-09)
+  useEffect(() => {
+    setQuery('');
+    setConfirmDeleteId(null);
+  }, [selectedMonth]);
+
+  useEffect(() => {
+    setConfirmDeleteId(null);
+  }, [selectedId]);
 
   const filteredEntries = useMemo(() => {
     if (!normalizedQuery) return entries;
-    const compactDigits = normalizedQuery.replace(/\s+/g, '');
+    const compactDigits = normalizedQuery.replace(/[\s₽+,-]/g, '');
     return entries.filter((entry) => {
-      const source = entry.source.toLowerCase();
-      const sender = (entry.sender ?? '').toLowerCase();
-      const note = (entry.note ?? '').toLowerCase();
+      const displayTitle = normalizeSearchText(
+        getEntryDisplayTitle(entry, dict.entryFallbackTitle)
+      );
+      const source = normalizeSearchText(entry.source);
+      const sender = normalizeSearchText(entry.sender);
+      const note = normalizeSearchText(entry.note);
       const amountRaw = String(Math.round(entry.amount));
-      const amountFormatted = formatRubles(entry.amount).toLowerCase();
-      const dateStr = formatShortDate(entry.receivedAt ?? entry.createdAt, dict).toLowerCase();
+      const amountFormatted = normalizeSearchText(formatRubles(entry.amount));
+      const dateStr = normalizeSearchText(formatShortDate(entry.receivedAt ?? entry.createdAt, dict));
       return (
+        displayTitle.includes(normalizedQuery) ||
         source.includes(normalizedQuery) ||
         sender.includes(normalizedQuery) ||
         note.includes(normalizedQuery) ||
         dateStr.includes(normalizedQuery) ||
         amountFormatted.includes(normalizedQuery) ||
-        (compactDigits.length > 0 && amountRaw.includes(compactDigits))
+        (compactDigits.length > 0 && /^\d+$/.test(compactDigits) && amountRaw.includes(compactDigits))
       );
     });
   }, [dict, entries, normalizedQuery]);
@@ -101,7 +119,7 @@ export function HistoryView({
         </p>
       </div>
 
-      {entries.length > 0 ? (
+      {entries.length > 0 || query.length > 0 ? (
         <div className="history-search-pill">
           <Search size={16} strokeWidth={1.9} className="history-search-icon" aria-hidden="true" />
           <input
@@ -141,17 +159,19 @@ export function HistoryView({
       ) : (
         <div className="history-list" role="list">
           {filteredEntries.map((entry) => {
+            const title = getEntryDisplayTitle(entry, dict.entryFallbackTitle);
             const dateLabel = formatShortDate(entry.receivedAt ?? entry.createdAt, dict);
             const parts: string[] = [dateLabel];
-            if (entry.sender) parts.push(entry.sender);
+            if (entry.sender && entry.sender.trim() !== title) parts.push(entry.sender);
             if (entry.hours && entry.hourlyRate) {
+              const rateFmt = formatRubles(entry.hourlyRate);
               parts.push(
                 dict.locale === 'en-US'
-                  ? `${entry.hours}h at ${entry.hourlyRate} ₽`
-                  : `${entry.hours} ч по ${entry.hourlyRate} ₽`
+                  ? `${entry.hours}h at ${rateFmt}`
+                  : `${entry.hours} ч по ${rateFmt}`
               );
             }
-            if (entry.note) parts.push(entry.note);
+            if (entry.note && entry.note.trim() !== title) parts.push(entry.note);
             const isSelected = isDesktop && selectedEntry?.id === entry.id;
 
             return (
@@ -171,11 +191,11 @@ export function HistoryView({
                       onSelectEntry(entry);
                     }
                   }}
-                  aria-label={dict.historyEditHintAria(entry.source)}
+                  aria-label={dict.historyEditHintAria(title)}
                 >
                   <AuraRipple tone="ghost" />
                   <span className="history-left">
-                    <span className="history-source">{entry.source}</span>
+                    <span className="history-source">{title}</span>
                     <span className="history-meta">{parts.join(' / ')}</span>
                   </span>
                   <span className="history-amount tabular">
@@ -209,7 +229,9 @@ export function HistoryView({
               <div className="desktop-detail-head">
                 <div className="desktop-detail-titles">
                   <span className="desktop-detail-eyebrow">{dict.desktopEntryDetailsTitle}</span>
-                  <h2 className="desktop-detail-title">{selectedEntry.source}</h2>
+                  <h2 className="desktop-detail-title">
+                    {getEntryDisplayTitle(selectedEntry, dict.entryFallbackTitle)}
+                  </h2>
                 </div>
                 <button
                   type="button"
@@ -315,13 +337,23 @@ export function HistoryView({
                       className="danger-action-btn"
                       disabled={actionBusy}
                       onClick={() => {
+                        if (confirmDeleteId !== selectedEntry.id) {
+                          haptic('warning');
+                          setConfirmDeleteId(selectedEntry.id);
+                          return;
+                        }
                         haptic('delete');
+                        setConfirmDeleteId(null);
                         setActionBusy(true);
                         void onDeleteEntry(selectedEntry).finally(() => setActionBusy(false));
                       }}
                     >
                       <Trash2 size={15} strokeWidth={2} aria-hidden="true" />
-                      <span>{dict.entryDeleteBtn}</span>
+                      <span>
+                        {confirmDeleteId === selectedEntry.id
+                          ? dict.historyDeleteConfirmBtn
+                          : dict.entryDeleteBtn}
+                      </span>
                     </button>
                   ) : null}
                 </div>

@@ -15,8 +15,18 @@ interface ExternalBrowserPluginApi {
   openUrl(options: { url: string; fallbackUrl?: string }): Promise<{ opened?: boolean; usedFallback?: boolean }>;
 }
 
+interface FileExportPluginApi {
+  shareTextFile(options: {
+    filename: string;
+    mimeType: string;
+    content: string;
+    title?: string;
+  }): Promise<{ shared?: boolean; filename?: string }>;
+}
+
 const ContactPickerPlugin = registerPlugin<ContactPickerPluginApi>('ContactPicker');
 const ExternalBrowserPlugin = registerPlugin<ExternalBrowserPluginApi>('ExternalBrowser');
+const FileExportPlugin = registerPlugin<FileExportPluginApi>('FileExport');
 
 const SERVER_URL_STORAGE_KEY = 'incomecheck_server_url';
 const HAPTICS_MODE_STORAGE_KEY = 'incomecheck_haptics_mode_v1';
@@ -51,6 +61,21 @@ export interface PickedContactResult {
  * WITHOUT requesting the broad READ_CONTACTS permission.
  * UI MUST show the explicit privacy disclaimer BEFORE calling this function.
  */
+export async function shareNativeExportFile(options: {
+  filename: string;
+  mimeType: string;
+  content: string;
+  title?: string;
+}): Promise<boolean> {
+  if (!isNativeAndroid()) return false;
+  try {
+    const res = await FileExportPlugin.shareTextFile(options);
+    return Boolean(res?.shared);
+  } catch {
+    return false;
+  }
+}
+
 export async function pickNativePhoneContact(): Promise<PickedContactResult> {
   if (!isNativeAndroid()) {
     return { status: 'unsupported' };

@@ -3,6 +3,7 @@ import NumberFlow from '@number-flow/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { CopyDictionary } from '../i18n/dictionary';
 import type { EntryItem } from '../types/finance';
+import { getEntryDisplayTitle } from '../lib/contacts';
 import { formatRubles, formatShortDate } from '../lib/format';
 import { haptic } from '../lib/nativeBridge';
 import { AuraRipple } from './AuraRipple';
@@ -21,6 +22,9 @@ interface WaitingListCardProps {
 
 const TACTILE_SPRING = { type: 'spring' as const, stiffness: 460, damping: 24 };
 const ROW_LAYOUT_SPRING = { type: 'spring' as const, stiffness: 420, damping: 32 };
+
+const NUMBER_SPIN_TIMING = { duration: 420, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' };
+const NUMBER_TRANSFORM_TIMING = { duration: 360, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' };
 
 function DotSep() {
   return (
@@ -69,9 +73,11 @@ export function WaitingListCard({
           <span className="waiting-summary-sum">
             <NumberFlow
               value={Math.round(pendingTotal)}
-              locales="ru-RU"
+              locales={dict.locale}
               format={{ useGrouping: true, maximumFractionDigits: 0 }}
               suffix=" ₽"
+              spinTiming={NUMBER_SPIN_TIMING}
+              transformTiming={NUMBER_TRANSFORM_TIMING}
               respectMotionPreference
             />
           </span>
@@ -89,21 +95,15 @@ export function WaitingListCard({
         <div className="waiting-scroll" role="list">
           <AnimatePresence initial={false}>
             {entries.map((entry) => {
-              const useSenderAsTitle =
-                Boolean(entry.sender) &&
-                (entry.source === 'Личный долг' ||
-                  entry.source === 'Долг' ||
-                  entry.source === 'Debt' ||
-                  entry.source === 'Другое' ||
-                  entry.source === 'Other');
-              const title = useSenderAsTitle && entry.sender ? entry.sender : entry.source;
+              const title = getEntryDisplayTitle(entry, dict.entryFallbackTitle);
+              const refYear = Number(today.slice(0, 4)) || undefined;
               const dueText = entry.expectedAt
                 ? entry.expectedAt === today
                   ? dict.dueTodayLabel
                   : entry.expectedAt < today
                     ? dict.duePassedLabel
-                    : `${dict.expectedByPrefix} ${formatShortDate(entry.expectedAt, dict)}`
-                : `${dict.sincePrefix} ${formatShortDate(entry.createdAt, dict)}`;
+                    : `${dict.expectedByPrefix} ${formatShortDate(entry.expectedAt, dict, refYear)}`
+                : `${dict.sincePrefix} ${formatShortDate(entry.createdAt, dict, refYear)}`;
 
               const isBusy = busyEntryIds.has(entry.id);
 
@@ -169,8 +169,6 @@ export function WaitingListCard({
 
                   <div className="waiting-row-actions">
                     <ClickSpark
-                      sparkColor="#8AB99E"
-                      secondaryColor="#E6D7A8"
                       sparkCount={10}
                       sparkRadius={44}
                       sparkSize={12}

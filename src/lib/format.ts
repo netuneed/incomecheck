@@ -34,19 +34,42 @@ export function shiftMonth(ym: string, delta: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
-export function formatShortDate(ymd: string, dict: CopyDictionary): string {
+export function clampBillingDay(billingDay: number, monthYm: string): number {
+  const safeDay = Math.min(31, Math.max(1, Math.floor(billingDay || 1)));
+  const match = /^(\d{4})-(\d{2})$/.exec(monthYm);
+  if (!match) return safeDay;
+  const year = Number(match[1]);
+  const monthNum = Number(match[2]);
+  if (!Number.isFinite(year) || !Number.isFinite(monthNum) || monthNum < 1 || monthNum > 12) {
+    return safeDay;
+  }
+  const maxDay = new Date(year, monthNum, 0).getDate();
+  return Math.min(safeDay, maxDay);
+}
+
+export function formatShortDate(
+  ymd: string,
+  dict: CopyDictionary,
+  referenceYear?: number
+): string {
   const parts = ymd.split('-');
   if (parts.length !== 3) return ymd;
+  const year = Number(parts[0]);
   const day = Number(parts[2]);
   const monthIdx = Number(parts[1]) - 1;
   const shortMonth = dict.monthsShort[monthIdx] ?? parts[1];
+  const refYear = referenceYear ?? new Date().getFullYear();
+  if (Number.isFinite(year) && year !== refYear) {
+    return `${day} ${shortMonth} ${year}`;
+  }
   return `${day} ${shortMonth}`;
 }
 
 export function formatBillingDayShort(billingDay: number, monthYm: string, dict: CopyDictionary): string {
   const monthIdx = Number(monthYm.split('-')[1]) - 1;
   const shortMonth = dict.monthsShort[monthIdx] ?? '';
-  return `${billingDay} ${shortMonth}`;
+  const clamped = clampBillingDay(billingDay, monthYm);
+  return `${clamped} ${shortMonth}`;
 }
 
 export function getTodayYmd(): string {

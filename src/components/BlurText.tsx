@@ -20,10 +20,10 @@ export function BlurText({ text, className }: BlurTextProps) {
       <motion.span
         key={text}
         className={className}
-        initial={{ opacity: 0, filter: 'blur(7px)', y: 4 }}
-        animate={{ opacity: 1, filter: 'blur(0px)', y: 0 }}
-        exit={{ opacity: 0, filter: 'blur(6px)', y: -4 }}
-        transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
+        initial={{ opacity: 0, y: 4 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: -4 }}
+        transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
       >
         {text}
       </motion.span>

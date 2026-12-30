@@ -11,6 +11,7 @@ interface DesktopSidebarProps {
   activeTab: ActiveTab;
   calendarOpen: boolean;
   settingsOpen: boolean;
+  paused?: boolean;
   theme: ThemeId;
   user: AuthUser;
   dict: CopyDictionary;
@@ -27,6 +28,7 @@ export function DesktopSidebar({
   activeTab,
   calendarOpen,
   settingsOpen,
+  paused = false,
   theme,
   user,
   dict,
@@ -54,7 +56,12 @@ export function DesktopSidebar({
           }}
         >
           {theme === 'aura' ? (
-            <DotMatrixText text="IncomeCheck" className="desktop-sidebar-dot-brand" shimmer />
+            <DotMatrixText
+              text="IncomeCheck"
+              className="desktop-sidebar-dot-brand"
+              shimmer
+              paused={paused}
+            />
           ) : (
             <span className="desktop-sidebar-swiss-brand">IncomeCheck</span>
           )}
@@ -147,8 +154,6 @@ export function DesktopSidebar({
         </button>
 
         <ClickSpark
-          sparkColor="#8AB99E"
-          secondaryColor="#E6D7A8"
           sparkCount={10}
           sparkRadius={46}
           sparkSize={12}

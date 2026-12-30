@@ -26,6 +26,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(ContactPickerPlugin.class);
         registerPlugin(ExternalBrowserPlugin.class);
+        registerPlugin(FileExportPlugin.class);
         super.onCreate(savedInstanceState);
         applyTransparentEdgeToEdge();
         installInsetBridge();

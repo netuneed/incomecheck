@@ -1,4 +1,5 @@
 export type ThemeId = 'aura' | 'swiss';
+export type AuraPaletteId = 'original' | 'semantic';
 export type LangMode = 'hybrid' | 'ru' | 'en';
 export type HeroAnimationMode = 'waves' | 'aurora' | 'silk' | 'off';
 export type HapticMode = 'off' | 'soft' | 'strong';
@@ -27,6 +28,7 @@ export type RegistrationMode = 'invite' | 'open' | 'closed';
 
 export interface UserPrefs {
   theme: ThemeId;
+  auraPalette: AuraPaletteId;
   lang: LangMode;
   heroAnimation: HeroAnimationMode;
   haptics: HapticMode;
@@ -156,6 +158,9 @@ export interface ClientItem {
   phone: string | null;
   telegram: string | null;
   note: string | null;
+  tags?: string[];
+  usageCount?: number;
+  lastUsedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -166,6 +171,7 @@ export interface CreateClientInput {
   phone?: string | null;
   telegram?: string | null;
   note?: string | null;
+  tags?: string[];
 }
 
 export interface UpdateClientInput {
@@ -173,6 +179,7 @@ export interface UpdateClientInput {
   phone?: string | null;
   telegram?: string | null;
   note?: string | null;
+  tags?: string[];
 }
 
 export interface EntryItem {
@@ -226,7 +233,7 @@ export interface CreateEntryInput {
   clientId?: string | null;
   amount: number;
   status: 'pending' | 'received';
-  source: string;
+  source?: string;
   sender?: string | null;
   hours?: number | null;
   hourlyRate?: number | null;

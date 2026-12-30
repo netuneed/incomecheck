@@ -37,7 +37,7 @@ export async function checkForAppUpdate(signal?: AbortSignal): Promise<AppUpdate
     return null;
   }
 
-  const currentVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.9.0';
+  const currentVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.9.6';
   try {
     const res = await fetch(resolveApiUrl('/api/app/version'), {
       method: 'GET',

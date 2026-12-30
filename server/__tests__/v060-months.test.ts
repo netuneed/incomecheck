@@ -81,7 +81,7 @@ test('v0.6.0 dashboard monthsWithEntries returns only months with real entries',
   });
   assert.equal(add2.status, 201);
 
-  // Querying an empty month (2026-11) still lists only 2026-12 and 2026-10 in monthsWithEntries
+  // Querying an empty month (2026-11) lists only months with received entries (PB-11: pending-only 2026-12 excluded)
   const dashRes = await app.request('/api/dashboard?month=2026-11', {
     headers: { Cookie: cookie }
   });
@@ -90,6 +90,6 @@ test('v0.6.0 dashboard monthsWithEntries returns only months with real entries',
     availableMonths: string[];
     monthsWithEntries: string[];
   };
-  assert.deepEqual(dash.monthsWithEntries, ['2026-12', '2026-10']);
+  assert.deepEqual(dash.monthsWithEntries, ['2026-10']);
   assert.ok(dash.availableMonths.includes('2026-11'));
 });

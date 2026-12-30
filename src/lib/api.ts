@@ -28,6 +28,7 @@ import type {
   UpdateEntryInput,
   UpdateExpenseInput
 } from '../types/finance';
+import { getTodayYmd } from './format';
 import {
   clearNativeSessionToken,
   getNativeSessionToken,
@@ -35,6 +36,14 @@ import {
   resolveApiUrl,
   setNativeSessionToken
 } from './nativeBridge';
+
+function localizedNetworkMessage(kind: 'timeout' | 'offline'): string {
+  const isEn = typeof document !== 'undefined' && document.documentElement.lang === 'en';
+  if (kind === 'timeout') {
+    return isEn ? 'Server did not respond in time' : 'Сервер не отвечает';
+  }
+  return isEn ? 'No connection to the server' : 'Нет соединения с сервером';
+}
 
 export class ApiError extends Error {
   readonly status: number;
@@ -108,12 +117,12 @@ async function requestJson<T>(
     });
   } catch (err) {
     if (timedOut) {
-      throw new ApiError('Сервер не отвечает', 0, true);
+      throw new ApiError(localizedNetworkMessage('timeout'), 0, true);
     }
     if (err instanceof DOMException && err.name === 'AbortError') {
       throw err;
     }
-    throw new ApiError('Нет соединения с сервером', 0, true);
+    throw new ApiError(localizedNetworkMessage('offline'), 0, true);
   } finally {
     if (timerId !== null) window.clearTimeout(timerId);
     if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort);
@@ -571,7 +580,7 @@ export async function fetchUserExport(format: 'json' | 'csv'): Promise<{
       headers
     });
   } catch {
-    throw new ApiError('Нет соединения с сервером', 0, true);
+    throw new ApiError(localizedNetworkMessage('offline'), 0, true);
   }
 
   if (!response.ok) {
@@ -615,7 +624,7 @@ export function syncOfflineBatch(operations: OfflineOp[]): Promise<SyncBatchResp
 // ==================== Finance Endpoints ====================
 
 export function fetchDashboard(month: string, signal?: AbortSignal): Promise<DashboardPayload> {
-  const qs = new URLSearchParams({ month });
+  const qs = new URLSearchParams({ month, today: getTodayYmd() });
   return requestJson<DashboardPayload>(`/api/dashboard?${qs.toString()}`, { signal });
 }
 

@@ -1,7 +1,7 @@
 {
   "name": "incomecheck",
   "private": true,
-  "version": "0.9.5",
+  "version": "0.9.6",
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n web,api -c cyan,green \"npm.cmd run dev:web\" \"npm.cmd run dev:api\"",
@@ -15,6 +15,8 @@
     "test": "tsx --test server/__tests__/*.test.ts",
     "cli": "tsx cli/incomecheck.ts",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
+    "code:index": "node scripts/generate-code-index.mjs",
+    "test:ui-matrix": "node scripts/test-ui-matrix.mjs",
     "cap:sync": "npm.cmd run build && npx cap sync android",
     "build:apk": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-apk.ps1"
   },

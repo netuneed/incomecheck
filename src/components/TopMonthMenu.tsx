@@ -25,6 +25,7 @@ export function MonthGridContent({
 }: MonthGridProps) {
   const prefersReduced = useReducedMotion();
   const selectedYear = Number(selectedMonth.slice(0, 4)) || new Date().getFullYear();
+  const currentYear = Number(currentMonth.slice(0, 4)) || new Date().getFullYear();
   const [viewYear, setViewYear] = useState<number>(selectedYear);
 
   useEffect(() => {
@@ -127,13 +128,14 @@ export function MonthGridContent({
         })}
       </div>
 
-      {selectedMonth !== currentMonth ? (
+      {selectedMonth !== currentMonth || viewYear !== currentYear ? (
         <div className="month-today-row">
           <button
             type="button"
             className="month-today-btn"
             onClick={() => {
               haptic('month');
+              setViewYear(currentYear);
               onSelectMonth(currentMonth);
               onClose();
             }}

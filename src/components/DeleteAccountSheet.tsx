@@ -72,7 +72,7 @@ export function DeleteAccountSheet({
       onClose();
     } catch (err) {
       haptic('error');
-      setError(err instanceof Error ? err.message : 'Ошибка удаления аккаунта');
+      setError(err instanceof Error ? err.message : dict.errorDeleteAccountGeneric);
     } finally {
       submitLockRef.current = false;
       setBusy(false);

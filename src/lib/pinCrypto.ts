@@ -92,11 +92,16 @@ export function hasPinForUser(userId: string): boolean {
 }
 
 export async function setPinForUser(userId: string, pin: string): Promise<void> {
+  const isEn = typeof document !== 'undefined' && document.documentElement.lang === 'en';
   if (!/^\d{4}$/.test(pin)) {
-    throw new Error('PIN должен состоять из 4 цифр');
+    throw new Error(isEn ? 'PIN must be exactly 4 digits' : 'PIN должен состоять из 4 цифр');
   }
   if (!isPinCryptoSupported()) {
-    throw new Error('Локальный PIN требует защищенное соединение (HTTPS или localhost)');
+    throw new Error(
+      isEn
+        ? 'Local PIN requires a secure context (HTTPS or localhost)'
+        : 'Локальный PIN требует защищенное соединение (HTTPS или localhost)'
+    );
   }
 
   const salt = new Uint8Array(16);

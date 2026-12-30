@@ -357,6 +357,60 @@ export interface CopyDictionary {
   desktopSelectClientHint: string;
   desktopSelectEntryHint: string;
   desktopEntryDetailsTitle: string;
+  // v0.9.6: Aura palettes, QuickAdd 1D, Ultra-minimal Pay, Client Tags, PB fixes
+  auraPaletteLabel: string;
+  auraPaletteOriginal: string;
+  auraPaletteOriginalSub: string;
+  auraPaletteSemantic: string;
+  auraPaletteSemanticSub: string;
+  whenExpectPaymentLabel: string;
+  senderSearchPlaceholder: string;
+  clientAutoCreateHint: (name: string) => string;
+  clientAutoCreatedToast: string;
+  stepDecreaseAria: string;
+  stepIncreaseAria: string;
+  partialToggleLabel: string;
+  partialRemainingText: (amountText: string) => string;
+  partialFullCloseText: string;
+  partialAmountAria: string;
+  editClientNameAria: string;
+  editEntryDateAria: string;
+  entryMoreOptionsAria: string;
+  entryFallbackTitle: string;
+  clientRemindSharedToast: string;
+  clientsOfflineHint: string;
+  clientsOfflineEntriesNote: string;
+  clientsTagsLabel: string;
+  clientsTagsPlaceholder: string;
+  clientsTagAddAria: string;
+  clientsTagRemoveAria: (tag: string) => string;
+  clientsAllTagsChip: string;
+  expensesEmptyStateTitle: string;
+  expensesEmptyStateHint: string;
+  expenseDeleteConfirmBtn: string;
+  historyDeleteConfirmBtn: string;
+  settingsExportCopiedToast: (fmt: string) => string;
+  settingsAiImportPrompt: string;
+  settingsLicenseLabel30d: string;
+  settingsLicenseLabelLifetime: string;
+  notifEntryTitle: string;
+  notifEntryBody: (label: string, amountText: string) => string;
+  notifExpenseTitle: string;
+  notifExpenseBody: (name: string, amountText: string, day: number) => string;
+  errorSaveGeneric: string;
+  errorDeleteGeneric: string;
+  errorReopenGeneric: string;
+  errorClientSaveGeneric: string;
+  errorActionGeneric: string;
+  errorAuthLoginGeneric: string;
+  errorAuthRegisterGeneric: string;
+  errorPasskeyGeneric: string;
+  errorTelegramUnlinkGeneric: string;
+  errorTelegramNotifGeneric: string;
+  errorPinSaveGeneric: string;
+  errorDeleteAccountGeneric: string;
+  errorLicenseRedeemGeneric: string;
+  errorLicenseCreateGeneric: string;
 }
 
 const RU_MONTHS = [
@@ -499,7 +553,7 @@ const RU_BASE: CopyDictionary = {
   langHybrid: 'EN / RU',
   langRu: 'Русский',
   langEn: 'English',
-  animationLabel: 'Фон Hero (React Bits)',
+  animationLabel: 'Анимация фона',
   animWaves: 'Waves',
   animAurora: 'Aurora',
   animSilk: 'Silk',
@@ -542,7 +596,7 @@ const RU_BASE: CopyDictionary = {
   dateLabel: 'Дата записи',
   receivedDateLabel: 'Дата получения',
   expectedDateLabel: 'Ожидается к',
-  chipNoDueDate: 'Без даты',
+  chipNoDueDate: 'Без срока',
   chipTomorrow: 'Завтра',
   chipFriday: 'Пятница',
   chipWeekEnd: 'Конец недели',
@@ -622,7 +676,7 @@ const RU_BASE: CopyDictionary = {
   notifChannelOff: 'Выкл',
   notifTimeLabel: 'Время напоминания',
   notifDebtorsLabel: 'Должники и выплаты',
-  notifExpensesLabel: 'Дни списания EXPENSES',
+  notifExpensesLabel: 'Дни списания расходников',
   notifTestButton: 'Проверить уведомление',
   notifTestTitle: 'IncomeCheck - Проверка',
   notifTestBody: 'Напоминания о выплатах и расходниках работают',
@@ -813,7 +867,61 @@ const RU_BASE: CopyDictionary = {
   tgBotOpenAgainBtn: 'Открыть Telegram еще раз',
   desktopSelectClientHint: 'Выберите клиента слева, чтобы увидеть контакты, долги и историю чеков.',
   desktopSelectEntryHint: 'Выберите поступление слева, чтобы посмотреть детали или отредактировать запись.',
-  desktopEntryDetailsTitle: 'Детали поступления'
+  desktopEntryDetailsTitle: 'Детали поступления',
+  auraPaletteLabel: 'Палитра Aura',
+  auraPaletteOriginal: 'Оригинал',
+  auraPaletteOriginalSub: 'Сирень + Персик',
+  auraPaletteSemantic: 'Семантика',
+  auraPaletteSemanticSub: 'Эвкалипт / Янтарь / Ягода',
+  whenExpectPaymentLabel: 'Когда ждем оплату',
+  senderSearchPlaceholder: 'Поиск или новое имя...',
+  clientAutoCreateHint: (name) => `Создастся "${name}"`,
+  clientAutoCreatedToast: 'Добавлен новый контакт',
+  stepDecreaseAria: 'Уменьшить сумму',
+  stepIncreaseAria: 'Увеличить сумму',
+  partialToggleLabel: 'Частичная оплата',
+  partialRemainingText: (amountText) => `Останется: ${amountText}`,
+  partialFullCloseText: 'Долг закроется полностью',
+  partialAmountAria: 'Сумма частичной оплаты',
+  editClientNameAria: 'Изменить имя клиента',
+  editEntryDateAria: 'Изменить дату',
+  entryMoreOptionsAria: 'Действия с записью',
+  entryFallbackTitle: 'Оплата',
+  clientRemindSharedToast: 'Напоминание отправлено',
+  clientsOfflineHint: 'Офлайн: создание и правка клиентов доступны при подключении к сети',
+  clientsOfflineEntriesNote: 'Офлайн: показаны чеки за выбранный месяц',
+  clientsTagsLabel: 'Теги',
+  clientsTagsPlaceholder: 'Новый тег (Enter)...',
+  clientsTagAddAria: 'Добавить тег',
+  clientsTagRemoveAria: (tag) => `Удалить тег ${tag}`,
+  clientsAllTagsChip: 'Все',
+  expensesEmptyStateTitle: 'Расходников пока нет',
+  expensesEmptyStateHint: 'Добавьте подписки, сервер или интернет - чистый остаток посчитается сам',
+  expenseDeleteConfirmBtn: 'Удалить?',
+  historyDeleteConfirmBtn: 'Удалить?',
+  settingsExportCopiedToast: (fmt) => `Экспорт ${fmt.toUpperCase()} скопирован в буфер`,
+  settingsAiImportPrompt:
+    'Помоги сверить мои операции из банковской выписки (Сбер, Т-Банк, Альфа, ВТБ, Ozon и др.) с IncomeCheck строго по протоколу Proposal -> Confirm + Undo (см. IMPORT_WITH_AI.md). Не спрашивай логины, пароли, СМС-коды и номера карт. Сначала переведи операции в JSON/CSV (date, amount, direction, title, subtitle, message, phone, telegram), запусти reconcile-preview, покажи сводную таблицу и примени reconcile-apply только после моего подтверждения.',
+  settingsLicenseLabel30d: 'Pro 30 дн.',
+  settingsLicenseLabelLifetime: 'Pro навсегда',
+  notifEntryTitle: 'IncomeCheck - Выплата',
+  notifEntryBody: (label, amountText) => `Сегодня проверить: ${label} - ${amountText}`,
+  notifExpenseTitle: 'IncomeCheck - Расходники',
+  notifExpenseBody: (name, amountText, day) => `${name} - ${amountText} (${day}-е число)`,
+  errorSaveGeneric: 'Не удалось сохранить',
+  errorDeleteGeneric: 'Не удалось удалить',
+  errorReopenGeneric: 'Не удалось перенести в ожидание',
+  errorClientSaveGeneric: 'Не удалось сохранить клиента',
+  errorActionGeneric: 'Не удалось выполнить действие',
+  errorAuthLoginGeneric: 'Ошибка входа',
+  errorAuthRegisterGeneric: 'Ошибка регистрации',
+  errorPasskeyGeneric: 'Не удалось выполнить вход по Passkey',
+  errorTelegramUnlinkGeneric: 'Не удалось отвязать Telegram',
+  errorTelegramNotifGeneric: 'Ошибка обновления уведомлений',
+  errorPinSaveGeneric: 'Ошибка сохранения PIN',
+  errorDeleteAccountGeneric: 'Ошибка удаления аккаунта',
+  errorLicenseRedeemGeneric: 'Не удалось активировать ключ',
+  errorLicenseCreateGeneric: 'Ошибка создания ключа'
 };
 
 const HYBRID_DICT: CopyDictionary = {
@@ -869,7 +977,7 @@ const EN_DICT: CopyDictionary = {
   langHybrid: 'EN / RU',
   langRu: 'Russian',
   langEn: 'English',
-  animationLabel: 'Hero motion (React Bits)',
+  animationLabel: 'Background motion',
   animWaves: 'Waves',
   animAurora: 'Aurora',
   animSilk: 'Silk',
@@ -912,7 +1020,7 @@ const EN_DICT: CopyDictionary = {
   dateLabel: 'Entry date',
   receivedDateLabel: 'Received date',
   expectedDateLabel: 'Expected by',
-  chipNoDueDate: 'No date',
+  chipNoDueDate: 'No deadline',
   chipTomorrow: 'Tomorrow',
   chipFriday: 'Friday',
   chipWeekEnd: 'Weekend',
@@ -992,7 +1100,7 @@ const EN_DICT: CopyDictionary = {
   notifChannelOff: 'Off',
   notifTimeLabel: 'Reminder time',
   notifDebtorsLabel: 'Debtors & payouts',
-  notifExpensesLabel: 'EXPENSES due dates',
+  notifExpensesLabel: 'Expense due dates',
   notifTestButton: 'Test notification',
   notifTestTitle: 'IncomeCheck - Test',
   notifTestBody: 'Payout and expense reminders are active',
@@ -1053,7 +1161,7 @@ const EN_DICT: CopyDictionary = {
   offlineSyncing: 'Syncing...',
   offlineSyncNow: 'Sync now',
   offlineSavedLocallyToast: 'Saved locally, will sync when online',
-  offlineSyncedToast: (n) => `Synced ${n} offline changes`,
+  offlineSyncedToast: (n) => (n === 1 ? 'Synced 1 offline change' : `Synced ${n} offline changes`),
   authTelegramButton: 'Sign in with Telegram',
   authTelegramUnavailableToast: 'Telegram bot is not configured yet',
   settingsTelegramTitle: 'Telegram',
@@ -1183,7 +1291,61 @@ const EN_DICT: CopyDictionary = {
   tgBotOpenAgainBtn: 'Open Telegram again',
   desktopSelectClientHint: 'Select a client on the left to view contacts, pending debts, and paid history.',
   desktopSelectEntryHint: 'Select an entry on the left to inspect details or edit the record.',
-  desktopEntryDetailsTitle: 'Receipt details'
+  desktopEntryDetailsTitle: 'Receipt details',
+  auraPaletteLabel: 'Aura palette',
+  auraPaletteOriginal: 'Original',
+  auraPaletteOriginalSub: 'Lilac + Peach',
+  auraPaletteSemantic: 'Semantic',
+  auraPaletteSemanticSub: 'Eucalyptus / Amber / Berry',
+  whenExpectPaymentLabel: 'When to expect payment',
+  senderSearchPlaceholder: 'Search or new name...',
+  clientAutoCreateHint: (name) => `Will add "${name}"`,
+  clientAutoCreatedToast: 'New contact added',
+  stepDecreaseAria: 'Decrease amount',
+  stepIncreaseAria: 'Increase amount',
+  partialToggleLabel: 'Partial payment',
+  partialRemainingText: (amountText) => `Remaining: ${amountText}`,
+  partialFullCloseText: 'Debt will be settled in full',
+  partialAmountAria: 'Partial payment amount',
+  editClientNameAria: 'Edit client name',
+  editEntryDateAria: 'Edit date',
+  entryMoreOptionsAria: 'Entry actions',
+  entryFallbackTitle: 'Payment',
+  clientRemindSharedToast: 'Reminder sent',
+  clientsOfflineHint: 'Offline: creating and editing clients requires a connection',
+  clientsOfflineEntriesNote: 'Offline: showing entries for the selected month',
+  clientsTagsLabel: 'Tags',
+  clientsTagsPlaceholder: 'New tag (Enter)...',
+  clientsTagAddAria: 'Add tag',
+  clientsTagRemoveAria: (tag) => `Remove tag ${tag}`,
+  clientsAllTagsChip: 'All',
+  expensesEmptyStateTitle: 'No recurring expenses yet',
+  expensesEmptyStateHint: 'Add subscriptions or monthly bills to track your net balance',
+  expenseDeleteConfirmBtn: 'Delete?',
+  historyDeleteConfirmBtn: 'Delete?',
+  settingsExportCopiedToast: (fmt) => `${fmt.toUpperCase()} export copied to clipboard`,
+  settingsAiImportPrompt:
+    'Help me reconcile my bank statement operations (CSV/JSON or open tab) with IncomeCheck strictly following the Proposal -> Confirm + Undo protocol (see IMPORT_WITH_AI.md). Never ask for logins, passwords, SMS codes, or card numbers. First convert operations to JSON/CSV (date, amount, direction, title, subtitle, message, phone, telegram), run reconcile-preview, show the summary table, and only run reconcile-apply after my confirmation.',
+  settingsLicenseLabel30d: 'Pro 30d',
+  settingsLicenseLabelLifetime: 'Pro lifetime',
+  notifEntryTitle: 'IncomeCheck - Payout',
+  notifEntryBody: (label, amountText) => `Check today: ${label} - ${amountText}`,
+  notifExpenseTitle: 'IncomeCheck - Expenses',
+  notifExpenseBody: (name, amountText, day) => `${name} - ${amountText} (day ${day})`,
+  errorSaveGeneric: 'Failed to save',
+  errorDeleteGeneric: 'Failed to delete',
+  errorReopenGeneric: 'Failed to move back to pending',
+  errorClientSaveGeneric: 'Failed to save client',
+  errorActionGeneric: 'Action failed',
+  errorAuthLoginGeneric: 'Sign-in failed',
+  errorAuthRegisterGeneric: 'Registration failed',
+  errorPasskeyGeneric: 'Passkey sign-in failed',
+  errorTelegramUnlinkGeneric: 'Failed to unlink Telegram',
+  errorTelegramNotifGeneric: 'Failed to update notifications',
+  errorPinSaveGeneric: 'Failed to save PIN',
+  errorDeleteAccountGeneric: 'Failed to delete account',
+  errorLicenseRedeemGeneric: 'Failed to activate key',
+  errorLicenseCreateGeneric: 'Failed to create key'
 };
 
 export const DICTIONARIES: Record<LangMode, CopyDictionary> = {

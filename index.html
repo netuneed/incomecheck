@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru" data-theme="aura">
+<html lang="ru" data-theme="aura" data-aura-palette="original">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -19,6 +19,9 @@
             var parsed = JSON.parse(saved);
             if (parsed && (parsed.theme === 'aura' || parsed.theme === 'swiss')) {
               document.documentElement.setAttribute('data-theme', parsed.theme);
+            }
+            if (parsed && (parsed.auraPalette === 'original' || parsed.auraPalette === 'semantic')) {
+              document.documentElement.setAttribute('data-aura-palette', parsed.auraPalette);
             }
           }
         } catch (_e) {}

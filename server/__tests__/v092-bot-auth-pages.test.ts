@@ -171,7 +171,7 @@ test('v0.9.2: Telegram Bot Deep-Link + PKCE Auth, Webhook Security, and clean /p
       assert.match(html, /class="dot-matrix-brand"/, `${urlPath} must contain .dot-matrix-brand wrapper`);
       assert.match(html, /<svg[^>]*class="dot-matrix-svg"/, `${urlPath} must render inline dot-matrix SVG`);
       assert.match(html, /<circle cx="/, `${urlPath} dot-matrix SVG must render circular dots`);
-      assert.ok(html.includes('v0.9.5'), `${urlPath} footer must reflect version 0.9.5`);
+      assert.ok(html.includes('v0.9.6'), `${urlPath} footer must reflect version 0.9.6`);
     }
   });
 

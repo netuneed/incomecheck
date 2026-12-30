@@ -21,6 +21,9 @@ interface HeroBalanceProps {
   paused?: boolean;
 }
 
+const HERO_SPIN_TIMING = { duration: 420, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' };
+const HERO_TRANSFORM_TIMING = { duration: 360, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' };
+
 export function HeroBalance({
   receivedTotal,
   pendingTotal,
@@ -85,9 +88,11 @@ export function HeroBalance({
             <>
               <NumberFlow
                 value={Math.round(receivedTotal)}
-                locales="ru-RU"
+                locales={dict.locale}
                 format={{ useGrouping: true, maximumFractionDigits: 0 }}
                 prefix={receivedTotal > 0 ? '+' : undefined}
+                spinTiming={HERO_SPIN_TIMING}
+                transformTiming={HERO_TRANSFORM_TIMING}
                 respectMotionPreference
                 className="hero-number-flow"
               />
@@ -103,10 +108,12 @@ export function HeroBalance({
               <span className="hero-pending-value">
                 <NumberFlow
                   value={Math.round(pendingTotal)}
-                  locales="ru-RU"
+                  locales={dict.locale}
                   format={{ useGrouping: true, maximumFractionDigits: 0 }}
                   prefix="+"
                   suffix=" ₽"
+                  spinTiming={HERO_SPIN_TIMING}
+                  transformTiming={HERO_TRANSFORM_TIMING}
                   respectMotionPreference
                 />
               </span>

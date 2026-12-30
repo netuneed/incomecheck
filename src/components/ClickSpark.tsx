@@ -37,8 +37,8 @@ interface ClickSparkProps {
  * - Zero RAF while idle
  */
 export function ClickSpark({
-  sparkColor = '#8AB99E',
-  secondaryColor = '#E6D7A8',
+  sparkColor,
+  secondaryColor,
   sparkSize = 12,
   sparkRadius = 46,
   sparkCount = 10,
@@ -189,6 +189,15 @@ export function ClickSpark({
       const now = performance.now();
       lastSpawnAtRef.current = now;
 
+      const rootStyle = window.getComputedStyle(document.documentElement);
+      const isSwiss = document.documentElement.getAttribute('data-theme') === 'swiss';
+      const resolvedPrimary =
+        sparkColor ??
+        (rootStyle.getPropertyValue('--spark-primary').trim() || (isSwiss ? '#FF5500' : '#8AB99E'));
+      const resolvedSecondary =
+        secondaryColor ??
+        (rootStyle.getPropertyValue('--spark-secondary').trim() || (isSwiss ? '#EFECE4' : '#E6D7A8'));
+
       for (let i = 0; i < sparkCount; i += 1) {
         const isSecondary = i % 3 === 1;
         sparksRef.current.push({
@@ -196,7 +205,7 @@ export function ClickSpark({
           y,
           angle: (2 * Math.PI * i) / sparkCount + (Math.random() - 0.5) * 0.24,
           startTime: now,
-          color: isSecondary ? secondaryColor : sparkColor,
+          color: isSecondary ? resolvedSecondary : resolvedPrimary,
           radiusMul: isSecondary ? 0.84 + Math.random() * 0.22 : 0.94 + Math.random() * 0.22,
           sizeMul: isSecondary ? 0.85 : 1.05
         });

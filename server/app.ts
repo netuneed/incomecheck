@@ -42,6 +42,15 @@ import {
 } from './auth.js';
 import { loadServerConfig, type ServerConfig } from './config.js';
 import {
+  clampBillingDay,
+  normalizeClientKey,
+  normalizeClientTags,
+  normalizeTelegramContact,
+  parseTagsJson,
+  resolveEffectiveTodayYmd,
+  sanitizePhone
+} from './contacts.js';
+import {
   generateLicenseKeyCode,
   getAccountQuotas,
   normalizeLicenseKeyCode
@@ -462,32 +471,46 @@ function isLargeBodyRoute(reqPath: string): boolean {
 }
 
 function sanitizeTelegramHandle(raw: string | null | undefined): string | null {
-  if (!raw) return null;
-  const cleaned = raw
-    .trim()
-    .replace(/^https?:\/\/(www\.)?t\.me\//i, '')
-    .replace(/^@+/, '')
-    .replace(/[^a-zA-Z0-9_]/g, '')
-    .slice(0, 64);
-  return cleaned.length > 0 ? cleaned : null;
+  return normalizeTelegramContact(raw);
 }
 
-function sanitizePhone(raw: string | null | undefined): string | null {
-  if (!raw) return null;
-  const cleaned = raw.trim().replace(/\s+/g, ' ').slice(0, 40);
-  return cleaned.length > 0 ? cleaned : null;
-}
-
-function normalizeClient(row: ClientRow) {
+function normalizeClient(
+  row: ClientRow,
+  usage?: { usageCount: number; lastUsedAt: string | null }
+) {
   return {
     id: row.id,
     name: row.name,
     phone: row.phone,
     telegram: row.telegram,
     note: row.note,
+    tags: parseTagsJson(row.tags_json),
+    ...(usage ? { usageCount: usage.usageCount, lastUsedAt: usage.lastUsedAt } : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at
   };
+}
+
+function getClientUsageMap(
+  db: DatabaseSync,
+  userId: string
+): Map<string, { usageCount: number; lastUsedAt: string | null }> {
+  const rows = db
+    .prepare(
+      `
+      SELECT client_id, COUNT(*) as cnt, MAX(COALESCE(received_at, created_at)) as last_used
+      FROM entries
+      WHERE user_id = ? AND client_id IS NOT NULL
+      GROUP BY client_id
+      `
+    )
+    .all(userId) as unknown as Array<{ client_id: string; cnt: number; last_used: string | null }>;
+
+  const map = new Map<string, { usageCount: number; lastUsedAt: string | null }>();
+  for (const r of rows) {
+    map.set(r.client_id, { usageCount: Number(r.cnt ?? 0), lastUsedAt: r.last_used ?? null });
+  }
+  return map;
 }
 
 function countUserRows(db: DatabaseSync, table: 'entries' | 'clients' | 'sender_rules', userId: string): number {
@@ -1347,7 +1370,7 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
               debtorsEnabled: true,
               expensesEnabled: true
             },
-        clients: clientRows.map(normalizeClient),
+        clients: clientRows.map((row) => normalizeClient(row)),
         entries: entryRows.map((row) => normalizeEntry(row, today)),
         expenses: expenseRows.map((exp) => ({
           id: exp.id,
@@ -1444,6 +1467,10 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
     }
 
     for (const cl of clientRows) {
+      const clTags = parseTagsJson(cl.tags_json);
+      const clNoteWithTags = [cl.note, clTags.length > 0 ? `tags: ${clTags.join(', ')}` : null]
+        .filter(Boolean)
+        .join(' | ');
       lines.push(
         [
           'client',
@@ -1458,11 +1485,13 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
           formatCsvTextCell(cl.name),
           formatCsvTextCell(cl.name),
           formatCsvTextCell(cl.phone),
-          formatCsvTextCell(cl.telegram ? `@${cl.telegram}` : null),
+          formatCsvTextCell(
+            cl.telegram ? (cl.telegram.startsWith('+') ? cl.telegram : `@${cl.telegram}`) : null
+          ),
           '',
           '',
           '',
-          formatCsvTextCell(cl.note)
+          formatCsvTextCell(clNoteWithTags || null)
         ].join(',')
       );
     }
@@ -3460,6 +3489,7 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
             const clientCheck = verifyOwnedClientId(db, userId, data.clientId);
             const safeClientId = clientCheck.ok && clientCheck.client ? clientCheck.client.id : null;
             const resolvedSender = data.sender ?? (clientCheck.ok ? (clientCheck.client?.name ?? null) : null);
+            const resolvedSource = (data.source?.trim() || resolvedSender || 'Оплата').slice(0, 60);
             const createdAt = data.createdAt ?? today;
             const isReceived = data.status === 'received';
             const paidAmount = isReceived ? data.amount : 0;
@@ -3480,7 +3510,7 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
               Math.round(data.amount * 100) / 100,
               Math.round(paidAmount * 100) / 100,
               data.status,
-              data.source,
+              resolvedSource,
               resolvedSender,
               data.hours ?? null,
               data.hourlyRate ?? null,
@@ -3494,7 +3524,7 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
               db,
               userId,
               'add_entry',
-              `Добавлена запись ${data.source} (${data.amount} ₽, ${data.status})`,
+              `Добавлена запись ${resolvedSource} (${data.amount} ₽, ${data.status})`,
               [{ kind: 'delete_entry', entryId: id }]
             );
             const row = db
@@ -3862,13 +3892,14 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
 
   app.get('/api/dashboard', (c) => {
     const userId = c.get('auth').user.id;
-    const rawMonth = c.req.query('month') ?? getCurrentMonthYm();
+    const today = resolveEffectiveTodayYmd(c.req.query('today'), getTodayYmd());
+    const currentMonth = today.slice(0, 7);
+    const rawMonth = c.req.query('month') ?? currentMonth;
     const parsedMonth = monthQuerySchema.safeParse(rawMonth);
     if (!parsedMonth.success) {
       return c.json({ error: 'Invalid month parameter. Expected YYYY-MM.' }, 400);
     }
     const month = parsedMonth.data;
-    const today = getTodayYmd();
 
     const receivedRows = db
       .prepare(
@@ -3941,10 +3972,11 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
     const expensesTotal = expenses.reduce((acc, item) => acc + item.amount, 0);
     const expensesPaidTotal = expenses.reduce((acc, item) => acc + (item.paid ? item.amount : 0), 0);
 
-    const currentDay = Number(today.slice(8, 10));
+    const isCurrentMonth = month === currentMonth;
+    const referenceDay = isCurrentMonth ? Number(today.slice(8, 10)) : 1;
     const unpaidExpenses = expenses.filter((e) => !e.paid);
     const nextExpense =
-      unpaidExpenses.find((e) => e.billingDay >= currentDay) ??
+      unpaidExpenses.find((e) => clampBillingDay(e.billingDay, month) >= referenceDay) ??
       unpaidExpenses[0] ??
       expenses[0] ??
       null;
@@ -3966,7 +3998,18 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
       }
     }
 
-    const monthRows = db
+    const receivedMonthRows = db
+      .prepare(
+        `
+        SELECT DISTINCT substr(COALESCE(received_at, created_at), 1, 7) AS ym
+        FROM entries
+        WHERE user_id = ? AND status = 'received'
+        ORDER BY ym DESC
+        `
+      )
+      .all(userId) as unknown as Array<{ ym: string }>;
+
+    const allMonthRows = db
       .prepare(
         `
         SELECT DISTINCT substr(COALESCE(received_at, created_at), 1, 7) AS ym
@@ -3978,8 +4021,11 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
       .all(userId) as unknown as Array<{ ym: string }>;
 
     const monthsWithEntriesSet = new Set<string>();
-    const monthSet = new Set<string>([getCurrentMonthYm(), month]);
-    for (const r of monthRows) {
+    const monthSet = new Set<string>([currentMonth, month]);
+    for (const r of allMonthRows) {
+      if (r.ym) monthSet.add(r.ym);
+    }
+    for (const r of receivedMonthRows) {
       if (r.ym) {
         monthSet.add(r.ym);
         monthsWithEntriesSet.add(r.ym);
@@ -3989,6 +4035,7 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
     const clientRows = db
       .prepare('SELECT * FROM clients WHERE user_id = ? ORDER BY name COLLATE NOCASE ASC')
       .all(userId) as unknown as ClientRow[];
+    const usageMap = getClientUsageMap(db, userId);
 
     return c.json({
       month,
@@ -4003,7 +4050,9 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
       pendingEntries,
       receivedEntries,
       expenses,
-      clients: clientRows.map(normalizeClient),
+      clients: clientRows.map((row) =>
+        normalizeClient(row, usageMap.get(row.id) ?? { usageCount: 0, lastUsedAt: null })
+      ),
       lastHourlyRates,
       availableMonths: Array.from(monthSet).sort().reverse(),
       monthsWithEntries: Array.from(monthsWithEntriesSet).sort().reverse()
@@ -4015,28 +4064,35 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
   app.get('/api/clients', (c) => {
     const userId = c.get('auth').user.id;
     const q = c.req.query('q')?.trim();
+    const tagFilter = c.req.query('tag')?.trim();
+    const usageMap = getClientUsageMap(db, userId);
 
-    const rows = q
-      ? (db
-          .prepare(
-            `
-            SELECT * FROM clients
-            WHERE user_id = ?
-              AND (
-                LOWER(name) LIKE LOWER(?)
-                OR LOWER(COALESCE(phone, '')) LIKE LOWER(?)
-                OR LOWER(COALESCE(telegram, '')) LIKE LOWER(?)
-                OR LOWER(COALESCE(note, '')) LIKE LOWER(?)
-              )
-            ORDER BY name COLLATE NOCASE ASC
-            `
-          )
-          .all(userId, `%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`) as unknown as ClientRow[])
-      : (db
-          .prepare('SELECT * FROM clients WHERE user_id = ? ORDER BY name COLLATE NOCASE ASC')
-          .all(userId) as unknown as ClientRow[]);
+    const rows = db
+      .prepare('SELECT * FROM clients WHERE user_id = ? ORDER BY name COLLATE NOCASE ASC')
+      .all(userId) as unknown as ClientRow[];
 
-    return c.json({ clients: rows.map(normalizeClient) });
+    const qNorm = q ? normalizeClientKey(q) : '';
+    const tagNorm = tagFilter ? normalizeClientKey(tagFilter) : '';
+
+    const normalized = rows
+      .map((row) =>
+        normalizeClient(row, usageMap.get(row.id) ?? { usageCount: 0, lastUsedAt: null })
+      )
+      .filter((client) => {
+        if (tagNorm && !client.tags.some((t) => normalizeClientKey(t) === tagNorm)) {
+          return false;
+        }
+        if (!qNorm) return true;
+        return (
+          normalizeClientKey(client.name).includes(qNorm) ||
+          normalizeClientKey(client.phone).includes(qNorm) ||
+          normalizeClientKey(client.telegram).includes(qNorm) ||
+          normalizeClientKey(client.note).includes(qNorm) ||
+          client.tags.some((t) => normalizeClientKey(t).includes(qNorm))
+        );
+      });
+
+    return c.json({ clients: normalized });
   });
 
   app.post('/api/clients', async (c) => {
@@ -4070,19 +4126,21 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
     const phone = sanitizePhone(parsed.data.phone);
     const telegram = sanitizeTelegramHandle(parsed.data.telegram);
     const note = parsed.data.note?.trim() || null;
+    const tags = normalizeClientTags(parsed.data.tags);
+    const tagsJson = JSON.stringify(tags);
 
     db.prepare(
       `
-      INSERT INTO clients (id, user_id, name, phone, telegram, note, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO clients (id, user_id, name, phone, telegram, note, tags_json, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `
-    ).run(id, userId, name, phone, telegram, note, nowIso, nowIso);
+    ).run(id, userId, name, phone, telegram, note, tagsJson, nowIso, nowIso);
 
     const created = db
       .prepare('SELECT * FROM clients WHERE id = ? AND user_id = ?')
       .get(id, userId) as unknown as ClientRow;
 
-    return c.json({ client: normalizeClient(created) }, 201);
+    return c.json({ client: normalizeClient(created, { usageCount: 0, lastUsedAt: null }) }, 201);
   });
 
   app.patch('/api/clients/:id', async (c) => {
@@ -4113,21 +4171,26 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
     const nextTelegram =
       parsed.data.telegram !== undefined ? sanitizeTelegramHandle(parsed.data.telegram) : existing.telegram;
     const nextNote = parsed.data.note !== undefined ? parsed.data.note?.trim() || null : existing.note;
+    const nextTagsJson =
+      parsed.data.tags !== undefined
+        ? JSON.stringify(normalizeClientTags(parsed.data.tags))
+        : (existing.tags_json ?? '[]');
     const nowIso = new Date().toISOString();
 
     db.prepare(
       `
       UPDATE clients
-      SET name = ?, phone = ?, telegram = ?, note = ?, updated_at = ?
+      SET name = ?, phone = ?, telegram = ?, note = ?, tags_json = ?, updated_at = ?
       WHERE id = ? AND user_id = ?
       `
-    ).run(nextName, nextPhone, nextTelegram, nextNote, nowIso, id, userId);
+    ).run(nextName, nextPhone, nextTelegram, nextNote, nextTagsJson, nowIso, id, userId);
 
     const updated = db
       .prepare('SELECT * FROM clients WHERE id = ? AND user_id = ?')
       .get(id, userId) as unknown as ClientRow;
+    const usage = getClientUsageMap(db, userId).get(id) ?? { usageCount: 0, lastUsedAt: null };
 
-    return c.json({ client: normalizeClient(updated) });
+    return c.json({ client: normalizeClient(updated, usage) });
   });
 
   app.delete('/api/clients/:id', (c) => {
@@ -4286,6 +4349,7 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
     const receivedAt = isReceived ? createdAt : null;
     const expectedAt = isReceived ? null : (data.expectedAt ?? null);
     const resolvedSender = data.sender ?? clientCheck.client?.name ?? null;
+    const resolvedSource = (data.source?.trim() || resolvedSender || 'Оплата').slice(0, 60);
 
     let responsePayload: Record<string, unknown> | null = null;
     let replayedResponse: unknown | null = null;
@@ -4323,7 +4387,7 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
             Math.round(data.amount * 100) / 100,
             Math.round(paidAmount * 100) / 100,
             data.status,
-            data.source,
+            resolvedSource,
             resolvedSender,
             data.hours ?? null,
             data.hourlyRate ?? null,
@@ -4337,7 +4401,7 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
             db,
             userId,
             'add_entry',
-            `Добавлена запись ${data.source} (${data.amount} ₽, ${data.status})`,
+            `Добавлена запись ${resolvedSource} (${data.amount} ₽, ${data.status})`,
             [{ kind: 'delete_entry', entryId: id }]
           );
           const created = db

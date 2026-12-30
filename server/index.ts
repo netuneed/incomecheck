@@ -35,14 +35,7 @@ if (config.telegramBotMode === 'poll' && config.telegramBotToken) {
   console.log('Telegram bot poller active (mode=poll)');
 }
 
-const shutdown = () => {
-  pollerHandle?.stop();
-  clearInterval(cleanupTimer);
-};
-process.once('SIGINT', shutdown);
-process.once('SIGTERM', shutdown);
-
-serve(
+const server = serve(
   {
     fetch: app.fetch,
     hostname: config.host,
@@ -52,3 +45,50 @@ serve(
     console.log(`IncomeCheck API listening on http://${info.address}:${info.port}`);
   }
 );
+
+let shuttingDown = false;
+const shutdown = (signal: string) => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`IncomeCheck API shutting down (${signal})...`);
+
+  pollerHandle?.stop();
+  clearInterval(cleanupTimer);
+
+  const finalize = (code: number) => {
+    try {
+      db.close();
+    } catch {
+      // ignore already-closed DB
+    }
+    process.exit(code);
+  };
+
+  const forceTimer = setTimeout(() => {
+    finalize(0);
+  }, 2500);
+  forceTimer.unref();
+
+  try {
+    server.close(() => {
+      clearTimeout(forceTimer);
+      finalize(0);
+    });
+    const closable = server as unknown as {
+      closeIdleConnections?: () => void;
+      closeAllConnections?: () => void;
+    };
+    if (typeof closable.closeIdleConnections === 'function') {
+      closable.closeIdleConnections();
+    }
+    if (typeof closable.closeAllConnections === 'function') {
+      closable.closeAllConnections();
+    }
+  } catch {
+    clearTimeout(forceTimer);
+    finalize(0);
+  }
+};
+
+process.once('SIGINT', () => shutdown('SIGINT'));
+process.once('SIGTERM', () => shutdown('SIGTERM'));
