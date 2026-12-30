@@ -101,6 +101,7 @@ export function normalizeTelegramApiBaseUrl(raw: string | undefined): string {
   try {
     const parsed = new URL(trimmed);
     if (parsed.username || parsed.password) return fallback;
+    if (parsed.search || parsed.hash) return fallback;
     if (parsed.protocol === 'https:') {
       return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`;
     }

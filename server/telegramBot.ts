@@ -1,3 +1,5 @@
+import { normalizeTelegramApiBaseUrl } from './config.js';
+
 export interface TelegramInlineKeyboardButton {
   text: string;
   callback_data?: string;
@@ -29,6 +31,12 @@ export interface TelegramBotApiClientOptions {
   fetchImpl?: typeof fetch;
 }
 
+export interface TelegramGetUpdatesResult {
+  ok: boolean;
+  status?: number;
+  updates: TelegramBotUpdate[];
+}
+
 export interface TelegramBotApiClient {
   sendMessage(
     chatId: string,
@@ -43,14 +51,27 @@ export interface TelegramBotApiClient {
     options?: { replyMarkup?: TelegramInlineKeyboardMarkup }
   ): Promise<boolean>;
   getUpdates?(offset?: number, timeoutSeconds?: number): Promise<TelegramBotUpdate[]>;
+  getUpdatesResult?(offset?: number, timeoutSeconds?: number): Promise<TelegramGetUpdatesResult>;
+}
+
+function isCustomRelayBaseUrl(normalizedBaseUrl: string): boolean {
+  try {
+    const parsed = new URL(normalizedBaseUrl);
+    return parsed.hostname.toLowerCase() !== 'api.telegram.org';
+  } catch {
+    return false;
+  }
 }
 
 export function createTelegramBotApiClient(
   botToken: string,
   options: TelegramBotApiClientOptions = {}
 ): Required<TelegramBotApiClient> {
-  const baseUrl = (options.apiBaseUrl ?? 'https://api.telegram.org').replace(/\/+$/, '');
-  const relaySecret = options.relaySecret?.trim() || null;
+  const cleanToken = botToken.trim();
+  const hasValidToken = cleanToken.length > 0 && !/[\s/?#]/.test(cleanToken);
+  const baseUrl = normalizeTelegramApiBaseUrl(options.apiBaseUrl);
+  // Never leak X-Relay-Secret to api.telegram.org or rejected non-HTTPS URLs
+  const relaySecret = isCustomRelayBaseUrl(baseUrl) ? options.relaySecret?.trim() || null : null;
   const fetchFn = options.fetchImpl ?? fetch;
 
   const buildHeaders = (): Record<string, string> => {
@@ -65,20 +86,46 @@ export function createTelegramBotApiClient(
     method: string,
     payload: Record<string, unknown>,
     timeoutMs = 8000
-  ): Promise<{ ok: boolean; result?: T }> => {
+  ): Promise<{ ok: boolean; status?: number; result?: T }> => {
+    if (!hasValidToken) {
+      return { ok: false };
+    }
     try {
-      const res = await fetchFn(`${baseUrl}/bot${botToken}/${method}`, {
+      const res = await fetchFn(`${baseUrl}/bot${cleanToken}/${method}`, {
         method: 'POST',
         headers: buildHeaders(),
         body: JSON.stringify(payload),
+        redirect: 'manual',
         signal: AbortSignal.timeout(timeoutMs)
       });
-      if (!res.ok) return { ok: false };
+      if (res.status >= 300 || !res.ok) {
+        return { ok: false, status: res.status };
+      }
       const body = (await res.json().catch(() => null)) as { ok?: boolean; result?: T } | null;
-      return { ok: Boolean(body?.ok), result: body?.result };
+      return { ok: Boolean(body?.ok), status: res.status, result: body?.result };
     } catch {
       return { ok: false };
     }
+  };
+
+  const getUpdatesResult = async (
+    offset?: number,
+    timeoutSeconds = 20
+  ): Promise<TelegramGetUpdatesResult> => {
+    const clampedTimeout = Math.max(0, Math.min(25, Math.floor(timeoutSeconds)));
+    const res = await callApi<TelegramBotUpdate[]>(
+      'getUpdates',
+      {
+        ...(offset !== undefined ? { offset } : {}),
+        timeout: clampedTimeout,
+        allowed_updates: ['message', 'callback_query']
+      },
+      (clampedTimeout + 8) * 1000
+    );
+    if (!res.ok || !Array.isArray(res.result)) {
+      return { ok: false, status: res.status, updates: [] };
+    }
+    return { ok: true, status: res.status, updates: res.result };
   };
 
   return {
@@ -108,18 +155,10 @@ export function createTelegramBotApiClient(
       });
       return res.ok;
     },
+    getUpdatesResult,
     async getUpdates(offset, timeoutSeconds = 20) {
-      const clampedTimeout = Math.max(0, Math.min(25, Math.floor(timeoutSeconds)));
-      const res = await callApi<TelegramBotUpdate[]>(
-        'getUpdates',
-        {
-          ...(offset !== undefined ? { offset } : {}),
-          timeout: clampedTimeout,
-          allowed_updates: ['message', 'callback_query']
-        },
-        (clampedTimeout + 8) * 1000
-      );
-      return res.ok && Array.isArray(res.result) ? res.result : [];
+      const res = await getUpdatesResult(offset, timeoutSeconds);
+      return res.updates;
     }
   };
 }
@@ -133,11 +172,16 @@ export function startTelegramBotPoller(options: {
   onUpdate: (update: TelegramBotUpdate) => Promise<void>;
   pollIntervalMs?: number;
   pollTimeoutSeconds?: number;
+  maxBackoffMs?: number;
+  onPollError?: (info: { status?: number; consecutiveFailures: number; nextDelayMs: number }) => void;
 }): TelegramBotPollerHandle {
   let stopped = false;
   let offset: number | undefined;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let consecutiveFailures = 0;
+  let lastLoggedErrorKey: string | null = null;
   const baseInterval = Math.max(500, options.pollIntervalMs ?? 2500);
+  const maxBackoffMs = Math.max(baseInterval, options.maxBackoffMs ?? 60_000);
   const pollTimeoutSeconds = options.pollTimeoutSeconds ?? 15;
 
   const scheduleNext = (delayMs: number) => {
@@ -150,14 +194,49 @@ export function startTelegramBotPoller(options: {
     }
   };
 
+  const handleFailure = (status?: number) => {
+    consecutiveFailures += 1;
+    const exponent = Math.min(consecutiveFailures, 5);
+    const nextDelayMs = Math.min(maxBackoffMs, baseInterval * Math.pow(2, exponent));
+    if (options.onPollError) {
+      options.onPollError({ status, consecutiveFailures, nextDelayMs });
+    } else {
+      const key = status ? `HTTP ${status}` : 'network';
+      if (key !== lastLoggedErrorKey) {
+        lastLoggedErrorKey = key;
+        console.warn(`Telegram bot poll failed (${key}); backing off ${nextDelayMs}ms`);
+      }
+    }
+    scheduleNext(nextDelayMs);
+  };
+
   const tick = async () => {
     if (stopped) return;
     try {
-      const updates = options.botApi.getUpdates
-        ? await options.botApi.getUpdates(offset, pollTimeoutSeconds)
-        : [];
+      let updates: TelegramBotUpdate[];
+      if (options.botApi.getUpdatesResult) {
+        const res = await options.botApi.getUpdatesResult(offset, pollTimeoutSeconds);
+        if (!res.ok) {
+          handleFailure(res.status);
+          return;
+        }
+        updates = res.updates;
+      } else if (options.botApi.getUpdates) {
+        updates = await options.botApi.getUpdates(offset, pollTimeoutSeconds);
+      } else {
+        updates = [];
+      }
+
+      consecutiveFailures = 0;
+      lastLoggedErrorKey = null;
+
       for (const update of updates) {
-        if (typeof update.update_id === 'number' && Number.isFinite(update.update_id)) {
+        if (!update || typeof update !== 'object') continue;
+        if (
+          typeof update.update_id === 'number' &&
+          Number.isFinite(update.update_id) &&
+          update.update_id >= 0
+        ) {
           offset = Math.max(offset ?? 0, Math.floor(update.update_id) + 1);
         }
         try {
@@ -168,7 +247,7 @@ export function startTelegramBotPoller(options: {
       }
       scheduleNext(updates.length > 0 ? 350 : baseInterval);
     } catch {
-      scheduleNext(Math.min(15_000, baseInterval * 3));
+      handleFailure();
     }
   };
 

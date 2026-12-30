@@ -8,24 +8,31 @@
 
 ## Что умеет релей
 
-1. `POST /webhook` - принимает обновления от Telegram, сохраняет заголовок `X-Telegram-Bot-Api-Secret-Token` и пробрасывает их на ваш сервер (`VPS_WEBHOOK_URL`), возвращая inline-ответ сервера обратно Telegram.
-2. `POST /bot<TOKEN>/<METHOD>` - проверяет заголовок `X-Relay-Secret` (constant-time comparison), ограничивает список методов (`sendMessage`, `answerCallbackQuery`, `editMessageText`, `getUpdates`, `setWebhook`, `deleteWebhook`, `getWebhookInfo`, `getMe`) и проксирует вызов в `https://api.telegram.org`.
-3. **Запасной режим буфера / polling (`RELAY_BUFFER_MODE=true`)** - если входящий HTTPS от релея к вашему VPS не проходит, релей складывает входящие `/webhook`-обновления в кольцевой буфер, а сервер IncomeCheck в режиме `TELEGRAM_BOT_MODE=poll` забирает их через `POST /bot<TOKEN>/getUpdates`. В режиме `poll` также работает прямой `getUpdates` через `api.telegram.org` (достаточно удалить webhook через `deleteWebhook`).
+1. `POST /webhook` - обязательно проверяет `X-Telegram-Bot-Api-Secret-Token` по `TELEGRAM_WEBHOOK_SECRET` (если секрет не задан, возвращает `403`), пробрасывает обновления на `VPS_WEBHOOK_URL` и возвращает inline-ответ сервера обратно Telegram. При недоступности VPS отдает `502`/`504`, чтобы Telegram сам повторил доставку.
+2. `POST /bot<TOKEN>/<METHOD>` (и `GET` только для `getMe`, `getWebhookInfo`, `getUpdates`) - проверяет `X-Relay-Secret` через constant-time SHA-256 сравнение, ограничивает методы (`sendMessage`, `answerCallbackQuery`, `editMessageText`, `getUpdates`, `setWebhook`, `deleteWebhook`, `getWebhookInfo`, `getMe`), ограничивает размер тела (`256 KB` по UTF-8 байтам) и `timeout` для `getUpdates` (`0..25` сек), и проксирует вызов в `https://api.telegram.org`.
+3. **Прямой long-polling без буфера в памяти (для Cloudflare Workers)** - если входящий HTTPS от Cloudflare к VPS недоступен, используйте `TELEGRAM_BOT_MODE=poll` на VPS и вызовите `deleteWebhook` один раз. Тогда сервер опрашивает `POST /bot<TOKEN>/getUpdates` напрямую через релей в `api.telegram.org` (полностью stateless).
+4. **Не включайте `RELAY_BUFFER_MODE=true` в Cloudflare Workers** - Workers запускаются в распределенных stateless isolate без общей памяти, поэтому in-memory буфер подходит только для локальных/однопроцессных тестов.
 
 ## Развертывание за 2 минуты
 
-### Вариант A: Cloudflare Workers
+### Вариант A: Cloudflare Workers (режим `webhook` - основной)
 1. Создайте новый Worker в панели Cloudflare и вставьте содержимое `relay/telegram-relay-worker.js`.
-2. В **Settings -> Variables and Secrets** задайте секреты:
-   - `RELAY_SECRET` - случайная строка (например, `openssl rand -hex 32`)
-   - `VPS_WEBHOOK_URL` - `https://<YOUR_DOMAIN>/api/telegram/webhook`
-   - `TELEGRAM_WEBHOOK_SECRET` - тот же секрет, что и на сервере IncomeCheck
-   - (опционально) `RELAY_BUFFER_MODE=true`, если входящий HTTPS до VPS недоступен
+2. В **Settings -> Variables and Secrets** задайте переменные (тип **Secret** для секретов):
+   - `RELAY_SECRET` (Secret, обязательно) - случайная строка (`openssl rand -hex 32`), совпадает с `TELEGRAM_RELAY_SECRET` на VPS
+   - `TELEGRAM_WEBHOOK_SECRET` (Secret, обязательно для `/webhook`) - тот же секрет, что и на сервере IncomeCheck
+   - `VPS_WEBHOOK_URL` (Text или Secret, обязательно для `/webhook`) - `https://<YOUR_DOMAIN>/api/telegram/webhook`
+   - `RELAY_BUFFER_MODE` - **НЕ задавать** (оставить пустым)
 3. Нажмите **Deploy** и проверьте `GET https://<your-worker>.workers.dev/health`.
 
-### Вариант B: Deno Deploy
+### Вариант B: Cloudflare Workers (режим `poll` - если входящий HTTPS до VPS недоступен)
+1. В **Settings -> Variables and Secrets** задайте только:
+   - `RELAY_SECRET` (Secret, обязательно)
+   - `TELEGRAM_WEBHOOK_SECRET`, `VPS_WEBHOOK_URL`, `RELAY_BUFFER_MODE` не задавайте (`/webhook` останется закрытым с `403`).
+2. Один раз удалите webhook через `deleteWebhook` (команда ниже) и включите `TELEGRAM_BOT_MODE=poll` на VPS.
+
+### Вариант C: Deno Deploy
 1. Создайте проект в Deno Deploy, укажите точку входа `relay/telegram-relay-worker.js` (скрипт сам вызывает `Deno.serve`).
-2. Задайте те же переменные окружения (`RELAY_SECRET`, `VPS_WEBHOOK_URL`, `TELEGRAM_WEBHOOK_SECRET`).
+2. Задайте те же переменные (`RELAY_SECRET`, `TELEGRAM_WEBHOOK_SECRET`, `VPS_WEBHOOK_URL`).
 3. Проверьте `GET https://<your-project>.deno.dev/health`.
 
 ## Подключение на сервере IncomeCheck

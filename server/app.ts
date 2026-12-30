@@ -189,6 +189,16 @@ export async function processTelegramBotUpdate(
   update: TelegramBotUpdate,
   botApi: TelegramBotApiClient | null = null
 ): Promise<Record<string, unknown>> {
+  if (!update || typeof update !== 'object' || Array.isArray(update)) {
+    return { ok: true };
+  }
+
+  const parseTelegramId = (raw: unknown): string | null => {
+    if (typeof raw === 'number' && Number.isSafeInteger(raw)) return String(raw);
+    if (typeof raw === 'string' && /^-?\d{1,20}$/.test(raw.trim())) return raw.trim();
+    return null;
+  };
+
   const openAppMarkup: TelegramInlineKeyboardMarkup | undefined =
     config.publicOrigin && config.publicOrigin.startsWith('https://')
       ? {
@@ -248,14 +258,20 @@ export async function processTelegramBotUpdate(
 
   const nowIso = new Date().toISOString();
 
-  if (update.message && update.message.chat?.id !== undefined) {
-    const chatType = update.message.chat.type;
+  if (update.message && typeof update.message === 'object' && !Array.isArray(update.message)) {
+    const chatObj =
+      update.message.chat && typeof update.message.chat === 'object' ? update.message.chat : null;
+    const chatId = parseTelegramId(chatObj?.id);
+    if (!chatId) {
+      return { ok: true };
+    }
+
+    const chatType = typeof chatObj?.type === 'string' ? chatObj.type : undefined;
     if (chatType && chatType !== 'private') {
       return { ok: true };
     }
 
-    const chatId = String(update.message.chat.id);
-    const text = (update.message.text ?? '').trim();
+    const text = typeof update.message.text === 'string' ? update.message.text.trim() : '';
 
     const authMatch = text.match(/^\/start(?:@[a-zA-Z0-9_]+)?\s+auth_([a-fA-F0-9]{32})$/);
     if (authMatch) {
@@ -308,14 +324,32 @@ export async function processTelegramBotUpdate(
     return { ok: true };
   }
 
-  if (update.callback_query && update.callback_query.id && update.callback_query.from?.id !== undefined) {
+  if (
+    update.callback_query &&
+    typeof update.callback_query === 'object' &&
+    !Array.isArray(update.callback_query)
+  ) {
     const cb = update.callback_query;
-    const cbId = String(cb.id);
-    const data = (cb.data ?? '').trim();
-    const chatId =
-      cb.message?.chat?.id !== undefined ? String(cb.message.chat.id) : String(cb.from!.id);
+    const cbId = typeof cb.id === 'string' && cb.id.trim().length > 0 && cb.id.length <= 128 ? cb.id : null;
+    const tgUserId = parseTelegramId(cb.from?.id);
+    if (!cbId || !tgUserId) {
+      return { ok: true };
+    }
+
+    const cbChatObj =
+      cb.message && typeof cb.message === 'object' && cb.message.chat && typeof cb.message.chat === 'object'
+        ? cb.message.chat
+        : null;
+    if (typeof cbChatObj?.type === 'string' && cbChatObj.type !== 'private') {
+      return { ok: true };
+    }
+
+    const data = typeof cb.data === 'string' ? cb.data.trim() : '';
+    const chatId = parseTelegramId(cbChatObj?.id) ?? tgUserId;
     const messageId =
-      typeof cb.message?.message_id === 'number' ? cb.message.message_id : undefined;
+      typeof cb.message?.message_id === 'number' && Number.isSafeInteger(cb.message.message_id)
+        ? cb.message.message_id
+        : undefined;
 
     const cbMatch = data.match(/^(approve|deny):([a-fA-F0-9]{32})$/);
     if (!cbMatch) {
@@ -342,9 +376,12 @@ export async function processTelegramBotUpdate(
       });
     }
 
-    const tgUserId = String(cb.from!.id);
-    const tgUsername = cb.from!.username?.trim().replace(/^@/, '').slice(0, 64) || null;
-    const tgFirstName = cb.from!.first_name?.trim().slice(0, 128) || null;
+    const tgUsername =
+      typeof cb.from?.username === 'string'
+        ? cb.from.username.trim().replace(/^@/, '').slice(0, 64) || null
+        : null;
+    const tgFirstName =
+      typeof cb.from?.first_name === 'string' ? cb.from.first_name.trim().slice(0, 128) || null : null;
     const nextStatus = action === 'approve' ? 'confirmed' : 'cancelled';
 
     const upd = db
@@ -2583,20 +2620,28 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
       return c.json({ error: 'Forbidden' }, 403);
     }
 
-    const expBuf = Buffer.from(expectedSecret, 'utf8');
-    const provBuf = Buffer.from(providedSecret, 'utf8');
-    if (expBuf.length !== provBuf.length || !crypto.timingSafeEqual(expBuf, provBuf)) {
+    const expHash = crypto.createHash('sha256').update(expectedSecret, 'utf8').digest();
+    const provHash = crypto.createHash('sha256').update(providedSecret, 'utf8').digest();
+    if (!crypto.timingSafeEqual(expHash, provHash)) {
       return c.json({ error: 'Forbidden' }, 403);
     }
 
-    let update: TelegramBotUpdate;
+    let rawBody: unknown;
     try {
-      update = (await c.req.json()) as TelegramBotUpdate;
+      rawBody = await c.req.json();
     } catch {
       return c.json({ error: 'Invalid JSON body' }, 400);
     }
+    if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
+      return c.json({ error: 'Invalid Telegram update payload' }, 400);
+    }
 
-    const reply = await processTelegramBotUpdate(db, config, update, injectedTelegramBotApi);
+    const reply = await processTelegramBotUpdate(
+      db,
+      config,
+      rawBody as TelegramBotUpdate,
+      injectedTelegramBotApi
+    );
     return c.json(reply);
   });
 
