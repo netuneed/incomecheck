@@ -1,7 +1,7 @@
 {
   "name": "incomecheck",
   "private": true,
-  "version": "0.9.4",
+  "version": "0.9.5",
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n web,api -c cyan,green \"npm.cmd run dev:web\" \"npm.cmd run dev:api\"",

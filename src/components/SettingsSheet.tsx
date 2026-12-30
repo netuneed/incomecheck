@@ -729,7 +729,7 @@ export function SettingsSheet({
 
   const localNotifActive = notifPrefs.channel === 'app' || notifPrefs.channel === 'both';
   const showAndroidDeniedHint = nativePlatform && localNotifActive && notifPerm === 'denied';
-  const appVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.9.4';
+  const appVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.9.5';
 
   return (
     <>

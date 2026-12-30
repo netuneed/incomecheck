@@ -483,7 +483,7 @@ export function AuthScreen({
                       noValidate
                       onSubmit={handleLoginSubmit}
                     >
-                      <div className="auth-fields-stack">
+                      <div className="auth-primary-group">
                         <div className="auth-field">
                           <label className="sr-only" htmlFor="auth-login-username">
                             {dict.authUsernameLabel}
@@ -528,7 +528,41 @@ export function AuthScreen({
                             }}
                           />
                         </div>
+
+                        <ClickSpark
+                          sparkColor={sparkPrimary}
+                          secondaryColor={sparkSecondary}
+                          sparkCount={10}
+                          sparkRadius={48}
+                          sparkSize={12}
+                          duration={480}
+                          className="full-width-spark auth-submit-wrap"
+                          onSpark={(relX) => triggerWave(1.4, relX)}
+                        >
+                          <motion.button
+                            type="submit"
+                            className="primary-submit-btn auth-submit-btn"
+                            disabled={anyBusy}
+                            onPointerDown={() => haptic('tap')}
+                            whileTap={prefersReduced ? undefined : { scale: 0.965 }}
+                            transition={TACTILE_SPRING}
+                          >
+                            <AuraRipple tone="cta" />
+                            <KeyRound size={17} strokeWidth={2.2} aria-hidden="true" />
+                            <span>{dict.authLoginSubmit}</span>
+                          </motion.button>
+                        </ClickSpark>
                       </div>
+
+                      <p className="auth-pw-hint">
+                        <ShieldCheck
+                          size={13}
+                          strokeWidth={1.9}
+                          className="auth-pw-hint-icon"
+                          aria-hidden="true"
+                        />
+                        <span>{dict.authPasswordManagerHint}</span>
+                      </p>
 
                       <div className="form-error-slot auth-error-slot" role="alert" aria-live="polite">
                         {activeErrorMessage ? (
@@ -543,43 +577,18 @@ export function AuthScreen({
                           </motion.p>
                         ) : null}
                       </div>
-
-                      <ClickSpark
-                        sparkColor={sparkPrimary}
-                        secondaryColor={sparkSecondary}
-                        sparkCount={10}
-                        sparkRadius={48}
-                        sparkSize={12}
-                        duration={480}
-                        className="full-width-spark auth-submit-wrap"
-                        onSpark={(relX) => triggerWave(1.4, relX)}
-                      >
-                        <motion.button
-                          type="submit"
-                          className="primary-submit-btn auth-submit-btn"
-                          disabled={anyBusy}
-                          onPointerDown={() => haptic('tap')}
-                          whileTap={prefersReduced ? undefined : { scale: 0.965 }}
-                          transition={TACTILE_SPRING}
-                        >
-                          <AuraRipple tone="cta" />
-                          <KeyRound size={17} strokeWidth={2.2} aria-hidden="true" />
-                          <span>{dict.authLoginSubmit}</span>
-                        </motion.button>
-                      </ClickSpark>
-
-                      <p className="auth-pw-hint">
-                        <ShieldCheck
-                          size={13}
-                          strokeWidth={1.9}
-                          className="auth-pw-hint-icon"
-                          aria-hidden="true"
-                        />
-                        <span>{dict.authPasswordManagerHint}</span>
-                      </p>
                     </form>
 
                     <div className="auth-alt-actions">
+                      <TelegramLoginButton
+                        enabled={telegramConfig.enabled}
+                        botUsername={telegramConfig.botUsername}
+                        label={dict.authTelegramButton}
+                        busy={telegramModalOpen}
+                        onStart={handleTelegramStart}
+                        onUnavailable={handleTelegramUnavailable}
+                      />
+
                       {supportsPasskeys ? (
                         <motion.button
                           type="button"
@@ -594,34 +603,7 @@ export function AuthScreen({
                           <span>{dict.authPasskeyButton}</span>
                         </motion.button>
                       ) : null}
-
-                      <TelegramLoginButton
-                        enabled={telegramConfig.enabled}
-                        botUsername={telegramConfig.botUsername}
-                        label={dict.authTelegramButton}
-                        busy={telegramModalOpen}
-                        onStart={handleTelegramStart}
-                        onUnavailable={handleTelegramUnavailable}
-                      />
                     </div>
-
-                    {canRegister ? (
-                      <motion.button
-                        type="button"
-                        className="auth-mode-switch-btn"
-                        onClick={() => switchMode('register')}
-                        whileTap={prefersReduced ? undefined : { scale: 0.965 }}
-                        transition={TACTILE_SPRING}
-                      >
-                        <AuraRipple tone="ghost" />
-                        <span className="auth-mode-switch-prefix">
-                          {dict.authSwitchToRegisterPrefix}
-                        </span>
-                        <span className="auth-mode-switch-action">
-                          {dict.authSwitchToRegisterAction}
-                        </span>
-                      </motion.button>
-                    ) : null}
                   </motion.div>
                 ) : (
                   <motion.div
@@ -649,7 +631,20 @@ export function AuthScreen({
                       noValidate
                       onSubmit={handleRegisterSubmit}
                     >
-                      <div className="auth-fields-stack">
+                      <div className="hp-trap-field" aria-hidden="true">
+                        <label htmlFor="auth-reg-website">Website</label>
+                        <input
+                          id="auth-reg-website"
+                          name="website"
+                          type="text"
+                          tabIndex={-1}
+                          autoComplete="off"
+                          value={honeypot}
+                          onChange={(e) => setHoneypot(e.target.value)}
+                        />
+                      </div>
+
+                      <div className="auth-primary-group">
                         <div className="auth-field">
                           <label className="sr-only" htmlFor="auth-reg-username">
                             {dict.authUsernameLabel}
@@ -695,82 +690,88 @@ export function AuthScreen({
                           />
                         </div>
 
-                        <div className="hp-trap-field" aria-hidden="true">
-                          <label htmlFor="auth-reg-website">Website</label>
-                          <input
-                            id="auth-reg-website"
-                            name="website"
-                            type="text"
-                            tabIndex={-1}
-                            autoComplete="off"
-                            value={honeypot}
-                            onChange={(e) => setHoneypot(e.target.value)}
-                          />
-                        </div>
-
-                        {/* Fixed-height 50px invite slot: shows unobtrusive link by default and morphs into input with ZERO button shift */}
-                        {!needsOwnerSetup ? (
-                          <div className="auth-invite-slot">
-                            {inviteFieldOpen ? (
-                              <motion.div
-                                key="invite-input"
-                                className="auth-field auth-invite-input-wrap"
-                                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.985 }}
-                                animate={prefersReduced ? { opacity: 1 } : { opacity: 1, scale: 1 }}
-                                transition={{ duration: 0.18, ease: STAGE_EASE }}
-                              >
-                                <label className="sr-only" htmlFor="auth-reg-invite">
-                                  {dict.authInviteLabel}
-                                </label>
-                                <input
-                                  ref={inviteInputRef}
-                                  id="auth-reg-invite"
-                                  name="inviteCode"
-                                  type="text"
-                                  className="auth-input auth-invite-input tabular"
-                                  autoComplete="one-time-code"
-                                  autoCapitalize="characters"
-                                  spellCheck={false}
-                                  placeholder={dict.authInvitePlaceholder}
-                                  value={inviteCode}
-                                  onFocus={() => triggerWave(0.85, 0.5)}
-                                  onChange={(e) => {
-                                    setInviteCode(e.target.value.toUpperCase());
-                                    if (error) setError(null);
-                                    triggerTypingWave();
-                                  }}
-                                />
-                                {!initialInviteCode ? (
-                                  <button
-                                    type="button"
-                                    className="auth-invite-close-btn"
-                                    aria-label={dict.closeLabel}
-                                    onClick={() => {
-                                      haptic('tap');
-                                      setInviteCode('');
-                                      setInviteFieldOpen(false);
-                                    }}
-                                  >
-                                    <X size={15} strokeWidth={2.1} aria-hidden="true" />
-                                  </button>
-                                ) : null}
-                              </motion.div>
-                            ) : (
+                        {!needsOwnerSetup && inviteFieldOpen ? (
+                          <motion.div
+                            key="invite-input"
+                            className="auth-field auth-invite-input-wrap"
+                            initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                            animate={prefersReduced ? { opacity: 1 } : { opacity: 1, y: 0 }}
+                            transition={{ duration: 0.18, ease: STAGE_EASE }}
+                          >
+                            <label className="sr-only" htmlFor="auth-reg-invite">
+                              {dict.authInviteLabel}
+                            </label>
+                            <input
+                              ref={inviteInputRef}
+                              id="auth-reg-invite"
+                              name="inviteCode"
+                              type="text"
+                              className="auth-input auth-invite-input tabular"
+                              autoComplete="one-time-code"
+                              autoCapitalize="characters"
+                              spellCheck={false}
+                              placeholder={dict.authInvitePlaceholder}
+                              value={inviteCode}
+                              onFocus={() => triggerWave(0.85, 0.5)}
+                              onChange={(e) => {
+                                setInviteCode(e.target.value.toUpperCase());
+                                if (error) setError(null);
+                                triggerTypingWave();
+                              }}
+                            />
+                            {!initialInviteCode ? (
                               <button
                                 type="button"
-                                className="auth-invite-reveal-btn"
+                                className="auth-invite-close-btn"
+                                aria-label={dict.closeLabel}
                                 onClick={() => {
                                   haptic('tap');
-                                  revealInviteField(true);
+                                  setInviteCode('');
+                                  setInviteFieldOpen(false);
                                 }}
                               >
-                                <Ticket size={14} strokeWidth={1.9} aria-hidden="true" />
-                                <span>{dict.authHaveInviteLink}</span>
+                                <X size={15} strokeWidth={2.1} aria-hidden="true" />
                               </button>
-                            )}
-                          </div>
+                            ) : null}
+                          </motion.div>
                         ) : null}
+
+                        <ClickSpark
+                          sparkColor={sparkPrimary}
+                          secondaryColor={sparkSecondary}
+                          sparkCount={10}
+                          sparkRadius={48}
+                          sparkSize={12}
+                          duration={480}
+                          className="full-width-spark auth-submit-wrap"
+                          onSpark={(relX) => triggerWave(1.4, relX)}
+                        >
+                          <motion.button
+                            type="submit"
+                            className="primary-submit-btn auth-submit-btn"
+                            disabled={anyBusy}
+                            onPointerDown={() => haptic('tap')}
+                            whileTap={prefersReduced ? undefined : { scale: 0.965 }}
+                            transition={TACTILE_SPRING}
+                          >
+                            <AuraRipple tone="cta" />
+                            <UserPlus size={17} strokeWidth={2.2} aria-hidden="true" />
+                            <span>
+                              {needsOwnerSetup ? dict.authOwnerSubmit : dict.authRegisterSubmit}
+                            </span>
+                          </motion.button>
+                        </ClickSpark>
                       </div>
+
+                      <p className="auth-pw-hint">
+                        <ShieldCheck
+                          size={13}
+                          strokeWidth={1.9}
+                          className="auth-pw-hint-icon"
+                          aria-hidden="true"
+                        />
+                        <span>{dict.authPasswordManagerHint}</span>
+                      </p>
 
                       <div className="form-error-slot auth-error-slot" role="alert" aria-live="polite">
                         {activeErrorMessage ? (
@@ -785,42 +786,6 @@ export function AuthScreen({
                           </motion.p>
                         ) : null}
                       </div>
-
-                      <ClickSpark
-                        sparkColor={sparkPrimary}
-                        secondaryColor={sparkSecondary}
-                        sparkCount={10}
-                        sparkRadius={48}
-                        sparkSize={12}
-                        duration={480}
-                        className="full-width-spark auth-submit-wrap"
-                        onSpark={(relX) => triggerWave(1.4, relX)}
-                      >
-                        <motion.button
-                          type="submit"
-                          className="primary-submit-btn auth-submit-btn"
-                          disabled={anyBusy}
-                          onPointerDown={() => haptic('tap')}
-                          whileTap={prefersReduced ? undefined : { scale: 0.965 }}
-                          transition={TACTILE_SPRING}
-                        >
-                          <AuraRipple tone="cta" />
-                          <UserPlus size={17} strokeWidth={2.2} aria-hidden="true" />
-                          <span>
-                            {needsOwnerSetup ? dict.authOwnerSubmit : dict.authRegisterSubmit}
-                          </span>
-                        </motion.button>
-                      </ClickSpark>
-
-                      <p className="auth-pw-hint">
-                        <ShieldCheck
-                          size={13}
-                          strokeWidth={1.9}
-                          className="auth-pw-hint-icon"
-                          aria-hidden="true"
-                        />
-                        <span>{dict.authPasswordManagerHint}</span>
-                      </p>
                     </form>
 
                     <div className="auth-alt-actions">
@@ -832,41 +797,78 @@ export function AuthScreen({
                         onStart={handleTelegramStart}
                         onUnavailable={handleTelegramUnavailable}
                       />
-                    </div>
 
-                    {!needsOwnerSetup ? (
-                      <motion.button
-                        type="button"
-                        className="auth-mode-switch-btn"
-                        onClick={() => switchMode('login')}
-                        whileTap={prefersReduced ? undefined : { scale: 0.965 }}
-                        transition={TACTILE_SPRING}
-                      >
-                        <AuraRipple tone="ghost" />
-                        <span className="auth-mode-switch-prefix">
-                          {dict.authSwitchToLoginPrefix}
-                        </span>
-                        <span className="auth-mode-switch-action">
-                          {dict.authSwitchToLoginAction}
-                        </span>
-                      </motion.button>
-                    ) : null}
+                      {!needsOwnerSetup && !inviteFieldOpen ? (
+                        <button
+                          type="button"
+                          className="auth-invite-reveal-btn"
+                          onClick={() => {
+                            haptic('tap');
+                            revealInviteField(true);
+                          }}
+                        >
+                          <Ticket size={14} strokeWidth={1.9} aria-hidden="true" />
+                          <span>{dict.authHaveInviteLink}</span>
+                        </button>
+                      ) : null}
+                    </div>
                   </motion.div>
                 )}
               </AnimatePresence>
-
-              <a
-                href={resolveApiUrl('/privacy')}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="auth-privacy-link"
-                onClick={() => haptic('tap')}
-              >
-                {dict.privacyPolicyLink}
-              </a>
             </motion.section>
           </div>
         </div>
+
+        <motion.footer
+          className="auth-footer"
+          initial={prefersReduced ? false : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.34, delay: 0.2, ease: STAGE_EASE }}
+        >
+          {viewKey === 'login' && canRegister ? (
+            <motion.button
+              type="button"
+              className="auth-mode-switch-btn"
+              onClick={() => switchMode('register')}
+              whileTap={prefersReduced ? undefined : { scale: 0.965 }}
+              transition={TACTILE_SPRING}
+            >
+              <AuraRipple tone="ghost" />
+              <span className="auth-mode-switch-prefix">
+                {dict.authSwitchToRegisterPrefix}
+              </span>
+              <span className="auth-mode-switch-action">
+                {dict.authSwitchToRegisterAction}
+              </span>
+            </motion.button>
+          ) : viewKey === 'register' && !needsOwnerSetup ? (
+            <motion.button
+              type="button"
+              className="auth-mode-switch-btn"
+              onClick={() => switchMode('login')}
+              whileTap={prefersReduced ? undefined : { scale: 0.965 }}
+              transition={TACTILE_SPRING}
+            >
+              <AuraRipple tone="ghost" />
+              <span className="auth-mode-switch-prefix">
+                {dict.authSwitchToLoginPrefix}
+              </span>
+              <span className="auth-mode-switch-action">
+                {dict.authSwitchToLoginAction}
+              </span>
+            </motion.button>
+          ) : null}
+
+          <a
+            href={resolveApiUrl('/privacy')}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="auth-privacy-link"
+            onClick={() => haptic('tap')}
+          >
+            {dict.privacyPolicyLink}
+          </a>
+        </motion.footer>
       </main>
 
       <TelegramBotAuthModal

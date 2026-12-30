@@ -99,6 +99,13 @@
 - [x] **Готовый бесплатный Telegram-релей (`relay/telegram-relay-worker.js` + `relay/README.md`)**: поддержка `TELEGRAM_API_BASE_URL`, `TELEGRAM_RELAY_SECRET` (`X-Relay-Secret`) и `TELEGRAM_BOT_MODE=webhook|poll` (long-polling `getUpdates` и режим буфера обновлений для Cloudflare Workers / Deno Deploy)
 - [x] Единая версия `0.9.4` (`versionCode 13`), `typecheck`, `build`, `build:server`, юнит-тесты, `as-defender` -> `SHIP`, слепой критик -> `PASS`, выкладка на VPS, подписанный `direct` APK и чистый `play` AAB, GitHub Release `v0.9.4`
 
+## `v0.9.5` - Перестройка композиции экрана входа и регистрации (`AuthScreen`) - Готово
+- [x] **Новая эргономичная композиция `AuthScreen` (`390x844` + Desktop `1440x900`)**: добавлен спокойный воздух между волной `IncomeCheck` и заголовком `Вход` / `Регистрация` (форма ближе к зоне большого пальца)
+- [x] **Единая 3-элементная группа (`Логин` + `Пароль` + `Войти` / `Создать аккаунт`)**: ровный шаг `11px` внутри `.auth-primary-group`; под главной кнопкой сразу идет подпись `Поддержка Samsung Pass, Google, Apple, Bitwarden`, затем фиксированный слот ошибок (`0px` сдвига верстки `loginShiftY === 0` / `regShiftY === 0`) и отчетливый отступ-воздух перед `Войти через Telegram`
+- [x] **Футер в основании экрана**: `Нет аккаунта? Создать аккаунт` / `Уже есть аккаунт? Войти` + `Политика конфиденциальности` вынесены в `.auth-footer` (`margin-top: auto` на `min-height: 100dvh`, `padding-bottom: max(20px, calc(var(--safe-bottom) + 8px))`); при открытой клавиатуре футер спокойно уходит вниз с прокруткой без наложений
+- [x] **Регистрация и настройка владельца**: при `registrationMode=open` поле кода приглашения скрыто по умолчанию и раскрывается внутри основной группы с тем же шагом `11px` без наложений; `needsOwnerSetup` сохраняет чистую 3-элементную группу
+- [x] Единая версия `0.9.5` (`versionCode 14`), `typecheck`, `build`, `build:server`, юнит-тесты, `as-defender` -> `SHIP`, слепой критик -> `PASS`, выкладка на VPS, подписанный `direct` APK и чистый `play` AAB, обновление на Galaxy S24, GitHub Release `v0.9.5`
+
 ## `v1.0.0` - Большой публичный релиз - Главная цель
 - [ ] Публичный релиз на **GitHub** (`AGPL-3.0`, тег `v1.0.0`, GitHub Releases с подписанным `direct` APK и рабочей системой обновлений поверх старой версии)
 - [ ] Стабильный релиз в **RuStore** + честный анонс со скриншотами/гифкой, `IMPORT_WITH_AI.md` и каналом обратной связи (без накрутки звезд)
