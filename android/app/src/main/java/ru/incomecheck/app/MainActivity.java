@@ -20,6 +20,7 @@ public class MainActivity extends BridgeActivity {
     private int lastBottomInsetDp = 0;
     private int lastImeHeightDp = 0;
     private boolean lastImeOpen = false;
+    private final Runnable pushInsetsRunnable = this::pushInsetsToWebView;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -35,6 +36,14 @@ public class MainActivity extends BridgeActivity {
         super.onResume();
         applyTransparentEdgeToEdge();
         pushInsetsToWebView();
+    }
+
+    @Override
+    public void onDestroy() {
+        if (this.bridge != null && this.bridge.getWebView() != null) {
+            this.bridge.getWebView().removeCallbacks(pushInsetsRunnable);
+        }
+        super.onDestroy();
     }
 
     @SuppressWarnings("deprecation")
@@ -70,7 +79,9 @@ public class MainActivity extends BridgeActivity {
         }
 
         if (this.bridge != null && this.bridge.getWebView() != null) {
-            this.bridge.getWebView().setBackgroundColor(Color.BLACK);
+            WebView webView = this.bridge.getWebView();
+            webView.setBackgroundColor(Color.BLACK);
+            webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         }
     }
 
@@ -102,8 +113,8 @@ public class MainActivity extends BridgeActivity {
 
         if (this.bridge != null && this.bridge.getWebView() != null) {
             WebView webView = this.bridge.getWebView();
-            webView.postDelayed(this::pushInsetsToWebView, 350);
-            webView.postDelayed(this::pushInsetsToWebView, 1100);
+            webView.postDelayed(pushInsetsRunnable, 350);
+            webView.postDelayed(pushInsetsRunnable, 1100);
         }
     }
 

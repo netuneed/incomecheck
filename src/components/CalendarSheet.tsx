@@ -36,6 +36,7 @@ export function CalendarSheet({
         if (!next) onClose();
       }}
       shouldScaleBackground={!isDesktop}
+      repositionInputs={false}
     >
       <Drawer.Portal>
         <Drawer.Overlay className="vaul-overlay" />

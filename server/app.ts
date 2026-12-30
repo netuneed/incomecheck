@@ -78,6 +78,7 @@ import {
 import {
   formatBotTimestamp,
   type TelegramBotApiClient,
+  type TelegramBotUpdate,
   type TelegramInlineKeyboardMarkup
 } from './telegramBot.js';
 import {
@@ -148,6 +149,248 @@ const PUBLIC_API_ROUTES = new Set<string>([
 ]);
 
 const MUTATING_METHODS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
+const IDEMPOTENCY_KEY_RE = /^[a-zA-Z0-9._:-]{8,128}$/;
+
+function readIdempotencyKey(c: Context): string | null {
+  const raw = c.req.header('idempotency-key')?.trim();
+  if (!raw || !IDEMPOTENCY_KEY_RE.test(raw)) return null;
+  return raw;
+}
+
+function findSyncReceipt(db: DatabaseSync, userId: string, clientOpId: string): unknown | null {
+  const row = db
+    .prepare('SELECT response_json FROM sync_receipts WHERE user_id = ? AND client_op_id = ?')
+    .get(userId, clientOpId) as unknown as Pick<SyncReceiptRow, 'response_json'> | undefined;
+  if (!row) return null;
+  try {
+    return JSON.parse(row.response_json);
+  } catch {
+    return null;
+  }
+}
+
+function saveSyncReceipt(
+  db: DatabaseSync,
+  userId: string,
+  clientOpId: string,
+  payload: unknown
+): void {
+  db.prepare(
+    `
+    INSERT OR IGNORE INTO sync_receipts (client_op_id, user_id, response_json, created_at)
+    VALUES (?, ?, ?, ?)
+    `
+  ).run(clientOpId, userId, JSON.stringify(payload), new Date().toISOString());
+}
+
+export async function processTelegramBotUpdate(
+  db: DatabaseSync,
+  config: ServerConfig,
+  update: TelegramBotUpdate,
+  botApi: TelegramBotApiClient | null = null
+): Promise<Record<string, unknown>> {
+  const openAppMarkup: TelegramInlineKeyboardMarkup | undefined =
+    config.publicOrigin && config.publicOrigin.startsWith('https://')
+      ? {
+          inline_keyboard: [[{ text: 'Открыть IncomeCheck', url: config.publicOrigin }]]
+        }
+      : undefined;
+
+  const respondSendMessage = async (
+    chatId: string,
+    text: string,
+    replyMarkup?: TelegramInlineKeyboardMarkup
+  ): Promise<Record<string, unknown>> => {
+    if (botApi) {
+      await botApi.sendMessage(chatId, text, { replyMarkup });
+    }
+    return {
+      method: 'sendMessage',
+      chat_id: chatId,
+      text,
+      disable_web_page_preview: true,
+      ...(replyMarkup ? { reply_markup: replyMarkup } : {})
+    };
+  };
+
+  const respondEditOrAnswer = async (input: {
+    cbId: string;
+    toastText: string;
+    chatId: string;
+    messageId?: number;
+    editedText?: string;
+    replyMarkup?: TelegramInlineKeyboardMarkup;
+  }): Promise<Record<string, unknown>> => {
+    if (botApi) {
+      await botApi.answerCallbackQuery(input.cbId, input.toastText);
+      if (input.messageId !== undefined && input.editedText) {
+        await botApi.editMessageText(input.chatId, input.messageId, input.editedText, {
+          replyMarkup: input.replyMarkup
+        });
+      }
+    }
+    if (input.messageId !== undefined && input.editedText) {
+      return {
+        method: 'editMessageText',
+        chat_id: input.chatId,
+        message_id: input.messageId,
+        text: input.editedText,
+        disable_web_page_preview: true,
+        reply_markup: input.replyMarkup ?? { inline_keyboard: [] }
+      };
+    }
+    return {
+      method: 'answerCallbackQuery',
+      callback_query_id: input.cbId,
+      text: input.toastText
+    };
+  };
+
+  const nowIso = new Date().toISOString();
+
+  if (update.message && update.message.chat?.id !== undefined) {
+    const chatType = update.message.chat.type;
+    if (chatType && chatType !== 'private') {
+      return { ok: true };
+    }
+
+    const chatId = String(update.message.chat.id);
+    const text = (update.message.text ?? '').trim();
+
+    const authMatch = text.match(/^\/start(?:@[a-zA-Z0-9_]+)?\s+auth_([a-fA-F0-9]{32})$/);
+    if (authMatch) {
+      const stateToken = authMatch[1].toLowerCase();
+      const row = db
+        .prepare('SELECT * FROM telegram_bot_auth_challenges WHERE challenge_hash = ?')
+        .get(sha256Hex(stateToken)) as unknown as TelegramBotAuthChallengeRow | undefined;
+
+      if (!row || row.status !== 'pending' || row.expires_at <= nowIso) {
+        return respondSendMessage(
+          chatId,
+          'Ссылка входа устарела или уже использована. Запросите вход заново в IncomeCheck.',
+          openAppMarkup
+        );
+      }
+
+      const isLink = row.mode === 'link';
+      const device = (row.device_label || 'Устройство').slice(0, 80);
+      const timeStr = formatBotTimestamp();
+      const promptText = isLink
+        ? `Привязка Telegram к IncomeCheck\n\nУстройство: ${device}\nВремя: ${timeStr}\n\nПодтвердите привязку этого аккаунта:`
+        : `Запрос входа в IncomeCheck\n\nУстройство: ${device}\nВремя: ${timeStr}\n\nПодтвердите, что это вы:`;
+
+      return respondSendMessage(chatId, promptText, {
+        inline_keyboard: [
+          [
+            {
+              text: isLink ? 'Да, привязать к IncomeCheck' : 'Да, войти в IncomeCheck',
+              callback_data: `approve:${row.state_token}`
+            }
+          ],
+          [
+            {
+              text: 'Нет, это не я',
+              callback_data: `deny:${row.state_token}`
+            }
+          ]
+        ]
+      });
+    }
+
+    if (/^\/(start|login|help)(?:@[a-zA-Z0-9_]+)?(?:\s|$)/i.test(text)) {
+      return respondSendMessage(
+        chatId,
+        'Привет! Это бот входа и напоминаний IncomeCheck.\n\nЧтобы войти или привязать аккаунт, нажмите "Войти через Telegram" в IncomeCheck и подтвердите запрос здесь.',
+        openAppMarkup
+      );
+    }
+
+    return { ok: true };
+  }
+
+  if (update.callback_query && update.callback_query.id && update.callback_query.from?.id !== undefined) {
+    const cb = update.callback_query;
+    const cbId = String(cb.id);
+    const data = (cb.data ?? '').trim();
+    const chatId =
+      cb.message?.chat?.id !== undefined ? String(cb.message.chat.id) : String(cb.from!.id);
+    const messageId =
+      typeof cb.message?.message_id === 'number' ? cb.message.message_id : undefined;
+
+    const cbMatch = data.match(/^(approve|deny):([a-fA-F0-9]{32})$/);
+    if (!cbMatch) {
+      return respondEditOrAnswer({
+        cbId,
+        toastText: 'Неизвестная команда',
+        chatId
+      });
+    }
+
+    const action = cbMatch[1] as 'approve' | 'deny';
+    const stateToken = cbMatch[2].toLowerCase();
+    const row = db
+      .prepare('SELECT * FROM telegram_bot_auth_challenges WHERE challenge_hash = ?')
+      .get(sha256Hex(stateToken)) as unknown as TelegramBotAuthChallengeRow | undefined;
+
+    if (!row || row.status !== 'pending' || row.expires_at <= nowIso) {
+      return respondEditOrAnswer({
+        cbId,
+        toastText: 'Запрос устарел или уже обработан',
+        chatId,
+        messageId,
+        editedText: 'Запрос входа устарел или уже обработан.'
+      });
+    }
+
+    const tgUserId = String(cb.from!.id);
+    const tgUsername = cb.from!.username?.trim().replace(/^@/, '').slice(0, 64) || null;
+    const tgFirstName = cb.from!.first_name?.trim().slice(0, 128) || null;
+    const nextStatus = action === 'approve' ? 'confirmed' : 'cancelled';
+
+    const upd = db
+      .prepare(
+        `
+        UPDATE telegram_bot_auth_challenges
+        SET status = ?, tg_user_id = ?, tg_username = ?, tg_first_name = ?, tg_chat_id = ?
+        WHERE id = ? AND status = 'pending' AND expires_at > ?
+        `
+      )
+      .run(nextStatus, tgUserId, tgUsername, tgFirstName, chatId, row.id, nowIso);
+
+    if (Number(upd.changes ?? 0) !== 1) {
+      return respondEditOrAnswer({
+        cbId,
+        toastText: 'Запрос уже обработан',
+        chatId
+      });
+    }
+
+    if (action === 'approve') {
+      const confirmedText =
+        row.mode === 'link'
+          ? 'Привязка подтверждена. Вернитесь в IncomeCheck.'
+          : 'Вход подтвержден. Вернитесь в IncomeCheck.';
+      return respondEditOrAnswer({
+        cbId,
+        toastText: 'Подтверждено',
+        chatId,
+        messageId,
+        editedText: confirmedText,
+        replyMarkup: openAppMarkup
+      });
+    }
+
+    return respondEditOrAnswer({
+      cbId,
+      toastText: 'Вход отменен',
+      chatId,
+      messageId,
+      editedText: 'Вход отменен.'
+    });
+  }
+
+  return { ok: true };
+}
 
 function isHeavyRoute(reqPath: string): boolean {
   return (
@@ -505,7 +748,7 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
     cors({
       origin: (origin, c) => (origin && isOriginAllowed(origin, c, config) ? origin : ''),
       allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-      allowHeaders: ['Content-Type', 'Authorization', 'X-Auth-Transport'],
+      allowHeaders: ['Content-Type', 'Authorization', 'X-Auth-Transport', 'Idempotency-Key'],
       credentials: true,
       maxAge: 600
     })
@@ -2346,230 +2589,15 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
       return c.json({ error: 'Forbidden' }, 403);
     }
 
-    let update: {
-      message?: {
-        chat?: { id?: number | string; type?: string };
-        from?: { id?: number | string; username?: string; first_name?: string };
-        text?: string;
-      };
-      callback_query?: {
-        id?: string;
-        data?: string;
-        from?: { id?: number | string; username?: string; first_name?: string };
-        message?: { message_id?: number; chat?: { id?: number | string; type?: string } };
-      };
-    };
-
+    let update: TelegramBotUpdate;
     try {
-      update = (await c.req.json()) as typeof update;
+      update = (await c.req.json()) as TelegramBotUpdate;
     } catch {
       return c.json({ error: 'Invalid JSON body' }, 400);
     }
 
-    const openAppMarkup: TelegramInlineKeyboardMarkup | undefined =
-      config.publicOrigin && config.publicOrigin.startsWith('https://')
-        ? {
-            inline_keyboard: [[{ text: 'Открыть IncomeCheck', url: config.publicOrigin }]]
-          }
-        : undefined;
-
-    const respondSendMessage = async (
-      chatId: string,
-      text: string,
-      replyMarkup?: TelegramInlineKeyboardMarkup
-    ) => {
-      if (injectedTelegramBotApi) {
-        await injectedTelegramBotApi.sendMessage(chatId, text, { replyMarkup });
-      }
-      return c.json({
-        method: 'sendMessage',
-        chat_id: chatId,
-        text,
-        disable_web_page_preview: true,
-        ...(replyMarkup ? { reply_markup: replyMarkup } : {})
-      });
-    };
-
-    const respondEditOrAnswer = async (input: {
-      cbId: string;
-      toastText: string;
-      chatId: string;
-      messageId?: number;
-      editedText?: string;
-      replyMarkup?: TelegramInlineKeyboardMarkup;
-    }) => {
-      if (injectedTelegramBotApi) {
-        await injectedTelegramBotApi.answerCallbackQuery(input.cbId, input.toastText);
-        if (input.messageId !== undefined && input.editedText) {
-          await injectedTelegramBotApi.editMessageText(
-            input.chatId,
-            input.messageId,
-            input.editedText,
-            { replyMarkup: input.replyMarkup }
-          );
-        }
-      }
-      if (input.messageId !== undefined && input.editedText) {
-        return c.json({
-          method: 'editMessageText',
-          chat_id: input.chatId,
-          message_id: input.messageId,
-          text: input.editedText,
-          disable_web_page_preview: true,
-          reply_markup: input.replyMarkup ?? { inline_keyboard: [] }
-        });
-      }
-      return c.json({
-        method: 'answerCallbackQuery',
-        callback_query_id: input.cbId,
-        text: input.toastText
-      });
-    };
-
-    const nowIso = new Date().toISOString();
-
-    if (update.message && update.message.chat?.id !== undefined) {
-      const chatType = update.message.chat.type;
-      if (chatType && chatType !== 'private') {
-        return c.json({ ok: true });
-      }
-
-      const chatId = String(update.message.chat.id);
-      const text = (update.message.text ?? '').trim();
-
-      const authMatch = text.match(/^\/start(?:@[a-zA-Z0-9_]+)?\s+auth_([a-fA-F0-9]{32})$/);
-      if (authMatch) {
-        const stateToken = authMatch[1].toLowerCase();
-        const row = db
-          .prepare('SELECT * FROM telegram_bot_auth_challenges WHERE challenge_hash = ?')
-          .get(sha256Hex(stateToken)) as unknown as TelegramBotAuthChallengeRow | undefined;
-
-        if (!row || row.status !== 'pending' || row.expires_at <= nowIso) {
-          return respondSendMessage(
-            chatId,
-            'Ссылка входа устарела или уже использована. Запросите вход заново в IncomeCheck.',
-            openAppMarkup
-          );
-        }
-
-        const isLink = row.mode === 'link';
-        const device = (row.device_label || 'Устройство').slice(0, 80);
-        const timeStr = formatBotTimestamp();
-        const promptText = isLink
-          ? `Привязка Telegram к IncomeCheck\n\nУстройство: ${device}\nВремя: ${timeStr}\n\nПодтвердите привязку этого аккаунта:`
-          : `Запрос входа в IncomeCheck\n\nУстройство: ${device}\nВремя: ${timeStr}\n\nПодтвердите, что это вы:`;
-
-        return respondSendMessage(chatId, promptText, {
-          inline_keyboard: [
-            [
-              {
-                text: isLink ? 'Да, привязать к IncomeCheck' : 'Да, войти в IncomeCheck',
-                callback_data: `approve:${row.state_token}`
-              }
-            ],
-            [
-              {
-                text: 'Нет, это не я',
-                callback_data: `deny:${row.state_token}`
-              }
-            ]
-          ]
-        });
-      }
-
-      if (/^\/(start|login|help)(?:@[a-zA-Z0-9_]+)?(?:\s|$)/i.test(text)) {
-        return respondSendMessage(
-          chatId,
-          'Привет! Это бот входа и напоминаний IncomeCheck.\n\nЧтобы войти или привязать аккаунт, нажмите "Войти через Telegram" в IncomeCheck и подтвердите запрос здесь.',
-          openAppMarkup
-        );
-      }
-
-      return c.json({ ok: true });
-    }
-
-    if (update.callback_query && update.callback_query.id && update.callback_query.from?.id !== undefined) {
-      const cb = update.callback_query;
-      const cbId = String(cb.id);
-      const data = (cb.data ?? '').trim();
-      const chatId =
-        cb.message?.chat?.id !== undefined ? String(cb.message.chat.id) : String(cb.from!.id);
-      const messageId =
-        typeof cb.message?.message_id === 'number' ? cb.message.message_id : undefined;
-
-      const cbMatch = data.match(/^(approve|deny):([a-fA-F0-9]{32})$/);
-      if (!cbMatch) {
-        return respondEditOrAnswer({
-          cbId,
-          toastText: 'Неизвестная команда',
-          chatId
-        });
-      }
-
-      const action = cbMatch[1] as 'approve' | 'deny';
-      const stateToken = cbMatch[2].toLowerCase();
-      const row = db
-        .prepare('SELECT * FROM telegram_bot_auth_challenges WHERE challenge_hash = ?')
-        .get(sha256Hex(stateToken)) as unknown as TelegramBotAuthChallengeRow | undefined;
-
-      if (!row || row.status !== 'pending' || row.expires_at <= nowIso) {
-        return respondEditOrAnswer({
-          cbId,
-          toastText: 'Запрос устарел или уже обработан',
-          chatId,
-          messageId,
-          editedText: 'Запрос входа устарел или уже обработан.'
-        });
-      }
-
-      const tgUserId = String(cb.from!.id);
-      const tgUsername = cb.from!.username?.trim().replace(/^@/, '').slice(0, 64) || null;
-      const tgFirstName = cb.from!.first_name?.trim().slice(0, 128) || null;
-      const nextStatus = action === 'approve' ? 'confirmed' : 'cancelled';
-
-      const upd = db
-        .prepare(
-          `
-          UPDATE telegram_bot_auth_challenges
-          SET status = ?, tg_user_id = ?, tg_username = ?, tg_first_name = ?, tg_chat_id = ?
-          WHERE id = ? AND status = 'pending' AND expires_at > ?
-          `
-        )
-        .run(nextStatus, tgUserId, tgUsername, tgFirstName, chatId, row.id, nowIso);
-
-      if (Number(upd.changes ?? 0) !== 1) {
-        return respondEditOrAnswer({
-          cbId,
-          toastText: 'Запрос уже обработан',
-          chatId
-        });
-      }
-
-      if (action === 'approve') {
-        const confirmedText =
-          row.mode === 'link'
-            ? 'Привязка подтверждена. Вернитесь в IncomeCheck.'
-            : 'Вход подтвержден. Вернитесь в IncomeCheck.';
-        return respondEditOrAnswer({
-          cbId,
-          toastText: 'Подтверждено',
-          chatId,
-          messageId,
-          editedText: confirmedText,
-          replyMarkup: openAppMarkup
-        });
-      }
-
-      return respondEditOrAnswer({
-        cbId,
-        toastText: 'Вход отменен',
-        chatId,
-        messageId,
-        editedText: 'Вход отменен.'
-      });
-    }
-
-    return c.json({ ok: true });
+    const reply = await processTelegramBotUpdate(db, config, update, injectedTelegramBotApi);
+    return c.json(reply);
   });
 
   app.delete('/api/auth/telegram/link', (c) => {
@@ -4173,6 +4201,15 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
   app.post('/api/entries', async (c) => {
     const auth = c.get('auth');
     const userId = auth.user.id;
+    const idemKey = readIdempotencyKey(c);
+    if (idemKey) {
+      const replayed = findSyncReceipt(db, userId, idemKey);
+      if (replayed) {
+        c.header('X-Idempotent-Replay', '1');
+        return c.json(replayed as Record<string, unknown>, 200);
+      }
+    }
+
     const quotas = getAccountQuotas(auth.user, config);
     if (countUserRows(db, 'entries', userId) >= quotas.entries) {
       return c.json({ error: `Достигнут лимит записей (${quotas.entries})` }, 403);
@@ -4205,56 +4242,87 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
     const expectedAt = isReceived ? null : (data.expectedAt ?? null);
     const resolvedSender = data.sender ?? clientCheck.client?.name ?? null;
 
-    const collision = db.prepare('SELECT id FROM entries WHERE id = ?').get(id) as { id: string } | undefined;
-    if (collision) {
-      return c.json({ error: 'Entry ID already exists' }, 409);
-    }
+    let responsePayload: Record<string, unknown> | null = null;
+    let replayedResponse: unknown | null = null;
+    let idConflict = false;
 
-    let actionId = '';
-    db.exec('BEGIN');
+    db.exec('BEGIN IMMEDIATE');
     try {
-      db.prepare(
-        `
-        INSERT INTO entries (
-          id, user_id, client_id, amount, paid_amount, status, source, sender, hours, hourly_rate, note,
-          created_at, received_at, expected_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `
-      ).run(
-        id,
-        userId,
-        clientCheck.client?.id ?? null,
-        Math.round(data.amount * 100) / 100,
-        Math.round(paidAmount * 100) / 100,
-        data.status,
-        data.source,
-        resolvedSender,
-        data.hours ?? null,
-        data.hourlyRate ?? null,
-        data.note ?? null,
-        createdAt,
-        receivedAt,
-        expectedAt
-      );
+      if (idemKey) {
+        const existingReceipt = findSyncReceipt(db, userId, idemKey);
+        if (existingReceipt) {
+          replayedResponse = existingReceipt;
+          db.exec('ROLLBACK');
+        }
+      }
 
-      actionId = recordActionLog(
-        db,
-        userId,
-        'add_entry',
-        `Добавлена запись ${data.source} (${data.amount} ₽, ${data.status})`,
-        [{ kind: 'delete_entry', entryId: id }]
-      );
-      db.exec('COMMIT');
+      if (!replayedResponse) {
+        const collision = db.prepare('SELECT id FROM entries WHERE id = ?').get(id) as
+          | { id: string }
+          | undefined;
+        if (collision) {
+          idConflict = true;
+          db.exec('ROLLBACK');
+        } else {
+          db.prepare(
+            `
+            INSERT INTO entries (
+              id, user_id, client_id, amount, paid_amount, status, source, sender, hours, hourly_rate, note,
+              created_at, received_at, expected_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            `
+          ).run(
+            id,
+            userId,
+            clientCheck.client?.id ?? null,
+            Math.round(data.amount * 100) / 100,
+            Math.round(paidAmount * 100) / 100,
+            data.status,
+            data.source,
+            resolvedSender,
+            data.hours ?? null,
+            data.hourlyRate ?? null,
+            data.note ?? null,
+            createdAt,
+            receivedAt,
+            expectedAt
+          );
+
+          const actionId = recordActionLog(
+            db,
+            userId,
+            'add_entry',
+            `Добавлена запись ${data.source} (${data.amount} ₽, ${data.status})`,
+            [{ kind: 'delete_entry', entryId: id }]
+          );
+          const created = db
+            .prepare('SELECT * FROM entries WHERE id = ? AND user_id = ?')
+            .get(id, userId) as unknown as EntryRow;
+          responsePayload = { entry: normalizeEntry(created, today), actionId };
+          if (idemKey) {
+            saveSyncReceipt(db, userId, idemKey, responsePayload);
+          }
+          db.exec('COMMIT');
+        }
+      }
     } catch (err) {
-      db.exec('ROLLBACK');
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
       throw err;
     }
 
-    const created = db
-      .prepare('SELECT * FROM entries WHERE id = ? AND user_id = ?')
-      .get(id, userId) as unknown as EntryRow;
+    if (replayedResponse) {
+      c.header('X-Idempotent-Replay', '1');
+      return c.json(replayedResponse as Record<string, unknown>, 200);
+    }
+    if (idConflict) {
+      return c.json({ error: 'Entry ID already exists' }, 409);
+    }
 
-    return c.json({ entry: normalizeEntry(created, today), actionId }, 201);
+    return c.json(responsePayload!, 201);
   });
 
   app.patch('/api/entries/:id', async (c) => {
@@ -4382,15 +4450,13 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
   app.post('/api/entries/:id/receive', async (c) => {
     const userId = c.get('auth').user.id;
     const id = c.req.param('id');
-    const existing = db
-      .prepare('SELECT * FROM entries WHERE id = ? AND user_id = ?')
-      .get(id, userId) as unknown as EntryRow | undefined;
-
-    if (!existing) {
-      return c.json({ error: 'Entry not found' }, 404);
-    }
-    if (existing.status === 'received') {
-      return c.json({ error: 'Entry already marked as received' }, 409);
+    const idemKey = readIdempotencyKey(c);
+    if (idemKey) {
+      const replayed = findSyncReceipt(db, userId, idemKey);
+      if (replayed) {
+        c.header('X-Idempotent-Replay', '1');
+        return c.json(replayed as Record<string, unknown>, 200);
+      }
     }
 
     let body: unknown = {};
@@ -4410,88 +4476,136 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
 
     const today = getTodayYmd();
     const receivedAt = parsed.data.receivedAt ?? today;
-    const remaining = Math.max(0, Math.round((existing.amount - existing.paid_amount) * 100) / 100);
-    const payNow = parsed.data.paidAmount ?? remaining;
 
-    if (payNow <= 0 || payNow > remaining + 0.001) {
-      return c.json({ error: 'Paid amount must be between 1 and remaining balance' }, 400);
-    }
+    let responsePayload: Record<string, unknown> | null = null;
+    let replayedResponse: unknown | null = null;
+    let errorResp: { status: 400 | 404 | 409; message: string } | null = null;
 
-    const nextPaid = Math.min(existing.amount, Math.round((existing.paid_amount + payNow) * 100) / 100);
-    const fullyPaid = nextPaid >= existing.amount - 0.001;
-
-    let actionId = '';
-    const undoSteps: UndoStep[] = [{ kind: 'restore_entry', row: existing }];
-
-    db.exec('BEGIN');
+    db.exec('BEGIN IMMEDIATE');
     try {
-      if (fullyPaid) {
-        const finalAmount = existing.paid_amount > 0 ? remaining : existing.amount;
-        db.prepare(
-          `
-          UPDATE entries
-          SET amount = ?, paid_amount = ?, status = 'received', received_at = ?
-          WHERE id = ? AND user_id = ?
-          `
-        ).run(finalAmount, finalAmount, receivedAt, id, userId);
-      } else {
-        const chunkId = crypto.randomUUID();
-        db.prepare(
-          `
-          UPDATE entries
-          SET paid_amount = ?
-          WHERE id = ? AND user_id = ?
-          `
-        ).run(nextPaid, id, userId);
-
-        db.prepare(
-          `
-          INSERT INTO entries (
-            id, user_id, client_id, amount, paid_amount, status, source, sender, hours, hourly_rate, note,
-            created_at, received_at, expected_at
-          ) VALUES (?, ?, ?, ?, ?, 'received', ?, ?, NULL, NULL, ?, ?, ?, NULL)
-          `
-        ).run(
-          chunkId,
-          userId,
-          existing.client_id ?? null,
-          Math.round(payNow * 100) / 100,
-          Math.round(payNow * 100) / 100,
-          existing.source,
-          existing.sender,
-          existing.note ? `Частичный платеж: ${existing.note}` : 'Частичный платеж',
-          receivedAt,
-          receivedAt
-        );
-        undoSteps.push({ kind: 'delete_entry', entryId: chunkId });
+      if (idemKey) {
+        const existingReceipt = findSyncReceipt(db, userId, idemKey);
+        if (existingReceipt) {
+          replayedResponse = existingReceipt;
+          db.exec('ROLLBACK');
+        }
       }
 
-      actionId = recordActionLog(
-        db,
-        userId,
-        fullyPaid ? 'mark_received' : 'partial_pay',
-        `${fullyPaid ? 'Получено' : 'Частично получено'} ${existing.sender ?? existing.source}: ${payNow} ₽`,
-        undoSteps
-      );
-      db.exec('COMMIT');
+      if (!replayedResponse) {
+        const existing = db
+          .prepare('SELECT * FROM entries WHERE id = ? AND user_id = ?')
+          .get(id, userId) as unknown as EntryRow | undefined;
+
+        if (!existing) {
+          errorResp = { status: 404, message: 'Entry not found' };
+          db.exec('ROLLBACK');
+        } else if (existing.status === 'received') {
+          errorResp = { status: 409, message: 'Entry already marked as received' };
+          db.exec('ROLLBACK');
+        } else {
+          const remaining = Math.max(0, Math.round((existing.amount - existing.paid_amount) * 100) / 100);
+          const payNow = parsed.data.paidAmount ?? remaining;
+
+          if (payNow <= 0 || payNow > remaining + 0.001) {
+            errorResp = {
+              status: 400,
+              message: 'Paid amount must be between 1 and remaining balance'
+            };
+            db.exec('ROLLBACK');
+          } else {
+            const nextPaid = Math.min(
+              existing.amount,
+              Math.round((existing.paid_amount + payNow) * 100) / 100
+            );
+            const fullyPaid = nextPaid >= existing.amount - 0.001;
+            const undoSteps: UndoStep[] = [{ kind: 'restore_entry', row: existing }];
+
+            if (fullyPaid) {
+              const finalAmount = existing.paid_amount > 0 ? remaining : existing.amount;
+              db.prepare(
+                `
+                UPDATE entries
+                SET amount = ?, paid_amount = ?, status = 'received', received_at = ?
+                WHERE id = ? AND user_id = ?
+                `
+              ).run(finalAmount, finalAmount, receivedAt, id, userId);
+            } else {
+              const chunkId = crypto.randomUUID();
+              db.prepare(
+                `
+                UPDATE entries
+                SET paid_amount = ?
+                WHERE id = ? AND user_id = ?
+                `
+              ).run(nextPaid, id, userId);
+
+              db.prepare(
+                `
+                INSERT INTO entries (
+                  id, user_id, client_id, amount, paid_amount, status, source, sender, hours, hourly_rate, note,
+                  created_at, received_at, expected_at
+                ) VALUES (?, ?, ?, ?, ?, 'received', ?, ?, NULL, NULL, ?, ?, ?, NULL)
+                `
+              ).run(
+                chunkId,
+                userId,
+                existing.client_id ?? null,
+                Math.round(payNow * 100) / 100,
+                Math.round(payNow * 100) / 100,
+                existing.source,
+                existing.sender,
+                existing.note ? `Частичный платеж: ${existing.note}` : 'Частичный платеж',
+                receivedAt,
+                receivedAt
+              );
+              undoSteps.push({ kind: 'delete_entry', entryId: chunkId });
+            }
+
+            const actionId = recordActionLog(
+              db,
+              userId,
+              fullyPaid ? 'mark_received' : 'partial_pay',
+              `${fullyPaid ? 'Получено' : 'Частично получено'} ${existing.sender ?? existing.source}: ${payNow} ₽`,
+              undoSteps
+            );
+
+            const updated = db
+              .prepare('SELECT * FROM entries WHERE id = ? AND user_id = ?')
+              .get(id, userId) as unknown as EntryRow;
+
+            responsePayload = {
+              entry: normalizeEntry(updated, today),
+              actionId,
+              previousState: {
+                status: existing.status,
+                paidAmount: existing.paid_amount,
+                receivedAt: existing.received_at
+              }
+            };
+            if (idemKey) {
+              saveSyncReceipt(db, userId, idemKey, responsePayload);
+            }
+            db.exec('COMMIT');
+          }
+        }
+      }
     } catch (err) {
-      db.exec('ROLLBACK');
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
       throw err;
     }
 
-    const updated = db
-      .prepare('SELECT * FROM entries WHERE id = ? AND user_id = ?')
-      .get(id, userId) as unknown as EntryRow;
-
-    return c.json({
-      entry: normalizeEntry(updated, today),
-      actionId,
-      previousState: {
-        status: existing.status,
-        paidAmount: existing.paid_amount,
-        receivedAt: existing.received_at
-      }
-    });
+    if (replayedResponse) {
+      c.header('X-Idempotent-Replay', '1');
+      return c.json(replayedResponse as Record<string, unknown>, 200);
+    }
+    if (errorResp) {
+      return c.json({ error: errorResp.message }, errorResp.status);
+    }
+    return c.json(responsePayload!);
   });
 
   app.post('/api/entries/:id/reopen', (c) => {
@@ -4586,6 +4700,15 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
   app.post('/api/expenses', async (c) => {
     const auth = c.get('auth');
     const userId = auth.user.id;
+    const idemKey = readIdempotencyKey(c);
+    if (idemKey) {
+      const replayed = findSyncReceipt(db, userId, idemKey);
+      if (replayed) {
+        c.header('X-Idempotent-Replay', '1');
+        return c.json(replayed as Record<string, unknown>, 200);
+      }
+    }
+
     const quotas = getAccountQuotas(auth.user, config);
     if (countActiveExpenses(db, userId) >= quotas.expenses) {
       return c.json({ error: `Достигнут лимит расходников (${quotas.expenses})` }, 403);
@@ -4607,44 +4730,77 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
     const id = parsed.data.id ?? crypto.randomUUID();
     const roundedAmount = Math.round(amount * 100) / 100;
 
-    const collision = db.prepare('SELECT id FROM expenses WHERE id = ?').get(id) as { id: string } | undefined;
-    if (collision) {
-      return c.json({ error: 'Expense ID already exists' }, 409);
-    }
+    let responsePayload: Record<string, unknown> | null = null;
+    let replayedResponse: unknown | null = null;
+    let idConflict = false;
 
-    let actionId = '';
-    db.exec('BEGIN');
+    db.exec('BEGIN IMMEDIATE');
     try {
-      db.prepare(
-        `
-        INSERT INTO expenses (id, user_id, name, amount, billing_day, active)
-        VALUES (?, ?, ?, ?, ?, 1)
-        `
-      ).run(id, userId, name, roundedAmount, billingDay);
+      if (idemKey) {
+        const existingReceipt = findSyncReceipt(db, userId, idemKey);
+        if (existingReceipt) {
+          replayedResponse = existingReceipt;
+          db.exec('ROLLBACK');
+        }
+      }
 
-      actionId = recordActionLog(db, userId, 'add_expense', `Добавлен расходник ${name} (${roundedAmount} ₽)`, [
-        { kind: 'delete_expense', expenseId: id }
-      ]);
-      db.exec('COMMIT');
+      if (!replayedResponse) {
+        const collision = db.prepare('SELECT id FROM expenses WHERE id = ?').get(id) as
+          | { id: string }
+          | undefined;
+        if (collision) {
+          idConflict = true;
+          db.exec('ROLLBACK');
+        } else {
+          db.prepare(
+            `
+            INSERT INTO expenses (id, user_id, name, amount, billing_day, active)
+            VALUES (?, ?, ?, ?, ?, 1)
+            `
+          ).run(id, userId, name, roundedAmount, billingDay);
+
+          const actionId = recordActionLog(
+            db,
+            userId,
+            'add_expense',
+            `Добавлен расходник ${name} (${roundedAmount} ₽)`,
+            [{ kind: 'delete_expense', expenseId: id }]
+          );
+          responsePayload = {
+            expense: {
+              id,
+              name,
+              amount: roundedAmount,
+              billingDay,
+              paid: false,
+              paidAt: null
+            },
+            actionId
+          };
+          if (idemKey) {
+            saveSyncReceipt(db, userId, idemKey, responsePayload);
+          }
+          db.exec('COMMIT');
+        }
+      }
     } catch (err) {
-      db.exec('ROLLBACK');
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
       throw err;
     }
 
-    return c.json(
-      {
-        expense: {
-          id,
-          name,
-          amount: roundedAmount,
-          billingDay,
-          paid: false,
-          paidAt: null
-        },
-        actionId
-      },
-      201
-    );
+    if (replayedResponse) {
+      c.header('X-Idempotent-Replay', '1');
+      return c.json(replayedResponse as Record<string, unknown>, 200);
+    }
+    if (idConflict) {
+      return c.json({ error: 'Expense ID already exists' }, 409);
+    }
+
+    return c.json(responsePayload!, 201);
   });
 
   app.patch('/api/expenses/:id', async (c) => {

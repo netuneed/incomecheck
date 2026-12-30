@@ -13,6 +13,39 @@ import {
   isNativePlatform
 } from './lib/nativeBridge';
 
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  const rootEl = document.documentElement;
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab') {
+      rootEl.classList.add('is-kb-nav');
+    }
+  });
+  window.addEventListener(
+    'pointerdown',
+    () => {
+      rootEl.classList.remove('is-kb-nav');
+    },
+    { passive: true }
+  );
+
+  // Translate mouse wheel vertical scroll to horizontal scroll on horizontally scrollable chip rows
+  window.addEventListener(
+    'wheel',
+    (e) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || e.ctrlKey) return;
+      const target = e.target instanceof Element ? e.target.closest('.chip-wrap.is-velvet-chips') : null;
+      if (!(target instanceof HTMLElement)) return;
+      if (target.scrollWidth <= target.clientWidth + 2) return;
+      const prevLeft = target.scrollLeft;
+      target.scrollLeft += e.deltaY;
+      if (target.scrollLeft !== prevLeft) {
+        e.preventDefault();
+      }
+    },
+    { passive: false }
+  );
+}
+
 if (isNativePlatform()) {
   void initNativeUi();
 } else if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {

@@ -268,6 +268,7 @@ export function TelegramBotAuthModal({
         if (!next) onClose();
       }}
       shouldScaleBackground={!isDesktop}
+      repositionInputs={false}
     >
       <Drawer.Portal>
         <Drawer.Overlay className="vaul-overlay is-top-modal" />

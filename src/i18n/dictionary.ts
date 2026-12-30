@@ -5,6 +5,9 @@ export interface CopyDictionary {
   months: readonly string[];
   monthsShort: readonly string[];
   monthsGrid: readonly string[];
+  weekdaysShort: readonly string[];
+  chipToday: string;
+  datePickerTitle: string;
   prevYearAria: string;
   nextYearAria: string;
   expectedMorePrefix: string;
@@ -401,6 +404,9 @@ const RU_MONTHS_GRID = [
   'Дек'
 ] as const;
 
+const RU_WEEKDAYS_SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] as const;
+const EN_WEEKDAYS_SHORT = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'] as const;
+
 const EN_MONTHS = [
   'January',
   'February',
@@ -452,6 +458,9 @@ const RU_BASE: CopyDictionary = {
   months: RU_MONTHS,
   monthsShort: RU_MONTHS_SHORT,
   monthsGrid: RU_MONTHS_GRID,
+  weekdaysShort: RU_WEEKDAYS_SHORT,
+  chipToday: 'Сегодня',
+  datePickerTitle: 'Выбор даты',
   prevYearAria: 'Предыдущий год',
   nextYearAria: 'Следующий год',
   expectedMorePrefix: 'Ожидается еще',
@@ -819,6 +828,9 @@ const EN_DICT: CopyDictionary = {
   months: EN_MONTHS,
   monthsShort: EN_MONTHS_SHORT,
   monthsGrid: EN_MONTHS_SHORT,
+  weekdaysShort: EN_WEEKDAYS_SHORT,
+  chipToday: 'Today',
+  datePickerTitle: 'Pick date',
   prevYearAria: 'Previous year',
   nextYearAria: 'Next year',
   expectedMorePrefix: 'Expected',

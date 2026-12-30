@@ -619,10 +619,14 @@ export function fetchDashboard(month: string, signal?: AbortSignal): Promise<Das
   return requestJson<DashboardPayload>(`/api/dashboard?${qs.toString()}`, { signal });
 }
 
-export function createEntry(input: CreateEntryInput): Promise<{ entry: EntryItem; actionId: string }> {
+export function createEntry(
+  input: CreateEntryInput,
+  options?: { idempotencyKey?: string }
+): Promise<{ entry: EntryItem; actionId: string }> {
   return requestJson<{ entry: EntryItem; actionId: string }>('/api/entries', {
     method: 'POST',
-    body: JSON.stringify(input)
+    body: JSON.stringify(input),
+    headers: options?.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : undefined
   });
 }
 
@@ -650,13 +654,15 @@ export function deleteEntry(id: string): Promise<{ deleted: boolean; id: string;
 
 export function markEntryReceived(
   id: string,
-  options?: { paidAmount?: number; receivedAt?: string }
+  options?: { paidAmount?: number; receivedAt?: string; idempotencyKey?: string }
 ): Promise<{ entry: EntryItem; actionId: string }> {
+  const { idempotencyKey, ...payload } = options ?? {};
   return requestJson<{ entry: EntryItem; actionId: string }>(
     `/api/entries/${encodeURIComponent(id)}/receive`,
     {
       method: 'POST',
-      body: JSON.stringify(options ?? {})
+      body: JSON.stringify(payload),
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined
     }
   );
 }
@@ -672,11 +678,13 @@ export function reopenEntry(id: string): Promise<{ entry: EntryItem; actionId: s
 }
 
 export function createExpense(
-  input: CreateExpenseInput
+  input: CreateExpenseInput,
+  options?: { idempotencyKey?: string }
 ): Promise<{ expense: ExpenseItem; actionId: string }> {
   return requestJson<{ expense: ExpenseItem; actionId: string }>('/api/expenses', {
     method: 'POST',
-    body: JSON.stringify(input)
+    body: JSON.stringify(input),
+    headers: options?.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : undefined
   });
 }
 

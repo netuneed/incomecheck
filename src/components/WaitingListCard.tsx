@@ -12,7 +12,7 @@ interface WaitingListCardProps {
   entries: EntryItem[];
   pendingTotal: number;
   today: string;
-  busyEntryId: string | null;
+  busyEntryIds: ReadonlySet<string>;
   dict: CopyDictionary;
   onMarkReceived: (entry: EntryItem) => void;
   onOpenPartial: (entry: EntryItem) => void;
@@ -34,7 +34,7 @@ export function WaitingListCard({
   entries,
   pendingTotal,
   today,
-  busyEntryId,
+  busyEntryIds,
   dict,
   onMarkReceived,
   onOpenPartial,
@@ -105,7 +105,7 @@ export function WaitingListCard({
                     : `${dict.expectedByPrefix} ${formatShortDate(entry.expectedAt, dict)}`
                 : `${dict.sincePrefix} ${formatShortDate(entry.createdAt, dict)}`;
 
-              const isBusy = busyEntryId === entry.id;
+              const isBusy = busyEntryIds.has(entry.id);
 
               return (
                 <motion.div

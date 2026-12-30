@@ -2,6 +2,7 @@ import { APP_VERSION } from './version.js';
 
 export type RegistrationMode = 'invite' | 'open' | 'closed';
 export type CookieSecureMode = 'auto' | 'true' | 'false';
+export type TelegramBotMode = 'webhook' | 'poll';
 
 export interface ServerConfig {
   host: string;
@@ -44,6 +45,10 @@ export interface ServerConfig {
   telegramBotToken: string | null;
   telegramBotUsername: string | null;
   telegramWebhookSecret: string | null;
+  telegramApiBaseUrl: string;
+  telegramRelaySecret: string | null;
+  telegramBotMode: TelegramBotMode;
+  telegramPollIntervalMs: number;
 }
 
 function parseBoolEnv(value: string | undefined, fallback = false): boolean {
@@ -88,6 +93,29 @@ export function normalizeHttpsUrl(raw: string | undefined): string | null {
   }
 }
 
+export function normalizeTelegramApiBaseUrl(raw: string | undefined): string {
+  const fallback = 'https://api.telegram.org';
+  if (!raw) return fallback;
+  const trimmed = raw.trim().replace(/\/+$/, '');
+  if (!trimmed) return fallback;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.username || parsed.password) return fallback;
+    if (parsed.protocol === 'https:') {
+      return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`;
+    }
+    if (
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost')
+    ) {
+      return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`;
+    }
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export function parseAllowedOrigins(raw: string | undefined): string[] {
   if (!raw || !raw.trim()) return [];
   const result = new Set<string>();
@@ -116,6 +144,11 @@ export function loadServerConfig(overrides: Partial<ServerConfig> = {}): ServerC
   const telegramBotToken = process.env.TELEGRAM_BOT_TOKEN?.trim() || null;
   const telegramBotUsernameRaw = process.env.TELEGRAM_BOT_USERNAME?.trim().replace(/^@/, '') || null;
   const telegramWebhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim() || null;
+  const telegramApiBaseUrl = normalizeTelegramApiBaseUrl(process.env.TELEGRAM_API_BASE_URL);
+  const telegramRelaySecret = process.env.TELEGRAM_RELAY_SECRET?.trim() || null;
+  const rawTgMode = (process.env.TELEGRAM_BOT_MODE ?? 'webhook').trim().toLowerCase();
+  const telegramBotMode: TelegramBotMode = rawTgMode === 'poll' ? 'poll' : 'webhook';
+  const telegramPollIntervalMs = parsePositiveIntEnv(process.env.TELEGRAM_POLL_INTERVAL_MS, 2500);
 
   const latestAppVersion = process.env.LATEST_APP_VERSION?.trim() || APP_VERSION;
   const latestAppDownloadUrl = normalizeHttpsUrl(process.env.LATEST_APP_DOWNLOAD_URL);
@@ -167,7 +200,14 @@ export function loadServerConfig(overrides: Partial<ServerConfig> = {}): ServerC
     telegramBotToken,
     telegramBotUsername: telegramBotUsernameRaw,
     telegramWebhookSecret,
+    telegramApiBaseUrl,
+    telegramRelaySecret,
+    telegramBotMode,
+    telegramPollIntervalMs,
     ...overrides,
+    ...(overrides.telegramApiBaseUrl !== undefined
+      ? { telegramApiBaseUrl: normalizeTelegramApiBaseUrl(overrides.telegramApiBaseUrl) }
+      : {}),
     ...(overrideAllowed !== undefined ? { allowedOrigins: Array.from(new Set(overrideAllowed)) } : {})
   };
 }

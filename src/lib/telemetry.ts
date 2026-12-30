@@ -61,7 +61,7 @@ export function trackAnonymousEvent(event: TelemetryEventName): void {
     if (token) headers.Authorization = `Bearer ${token}`;
   }
 
-  const appVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.9.3';
+  const appVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.9.4';
   void fetch(resolveApiUrl('/api/telemetry'), {
     method: 'POST',
     credentials: native ? 'omit' : 'include',

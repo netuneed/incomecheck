@@ -12,7 +12,7 @@ const buildFlavor = process.env.VITE_BUILD_FLAVOR === 'play' ? 'play' : 'direct'
 
 export default defineConfig({
   define: {
-    __APP_VERSION__: JSON.stringify(pkg.version ?? '0.9.3'),
+    __APP_VERSION__: JSON.stringify(pkg.version ?? '0.9.4'),
     __BUILD_FLAVOR__: JSON.stringify(buildFlavor)
   },
   plugins: [

@@ -45,6 +45,7 @@ import {
   setHapticMode,
   subscribeNativeNetwork
 } from './lib/nativeBridge';
+import { dispatchAndroidBackStack } from './lib/androidBackStack';
 import { useIsDesktop } from './lib/useIsDesktop';
 import { trackAnonymousEvent } from './lib/telemetry';
 import {
@@ -237,8 +238,10 @@ export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [dashboard, setDashboard] = useState<DashboardPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busyEntryId, setBusyEntryId] = useState<string | null>(null);
-  const [busyExpenseId, setBusyExpenseId] = useState<string | null>(null);
+  const [busyEntryIds, setBusyEntryIds] = useState<Set<string>>(() => new Set());
+  const [busyExpenseIds, setBusyExpenseIds] = useState<Set<string>>(() => new Set());
+  const busyEntryIdsRef = useRef<Set<string>>(new Set());
+  const busyExpenseIdsRef = useRef<Set<string>>(new Set());
   const [toast, setToast] = useState<TopToastData | null>(null);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -257,6 +260,30 @@ export function App() {
 
   const triggerHeroPulse = useCallback((energy = 1.15, x = 0.5) => {
     setHeroPulse((prev) => ({ seq: prev.seq + 1, energy, x }));
+  }, []);
+
+  const acquireEntryBusy = useCallback((id: string): boolean => {
+    if (busyEntryIdsRef.current.has(id)) return false;
+    busyEntryIdsRef.current.add(id);
+    setBusyEntryIds(new Set(busyEntryIdsRef.current));
+    return true;
+  }, []);
+
+  const releaseEntryBusy = useCallback((id: string): void => {
+    if (!busyEntryIdsRef.current.delete(id)) return;
+    setBusyEntryIds(new Set(busyEntryIdsRef.current));
+  }, []);
+
+  const acquireExpenseBusy = useCallback((id: string): boolean => {
+    if (busyExpenseIdsRef.current.has(id)) return false;
+    busyExpenseIdsRef.current.add(id);
+    setBusyExpenseIds(new Set(busyExpenseIdsRef.current));
+    return true;
+  }, []);
+
+  const releaseExpenseBusy = useCallback((id: string): void => {
+    if (!busyExpenseIdsRef.current.delete(id)) return;
+    setBusyExpenseIds(new Set(busyExpenseIdsRef.current));
   }, []);
 
   const toastTimerRef = useRef<number | null>(null);
@@ -528,9 +555,12 @@ export function App() {
     };
   }, [authUser, flushOutbox, pinEnabled, pinLocked]);
 
-  // Android system Back button: close open menu/sheet -> return to Home -> minimize app
+  // Android system Back button: close top registered child layer -> open sheet -> return to Home -> minimize app
   useEffect(() => {
     return registerNativeBackHandler(() => {
+      if (dispatchAndroidBackStack()) {
+        return true;
+      }
       if (deleteAccountOpen) {
         setDeleteAccountOpen(false);
         haptic('tap');
@@ -791,6 +821,7 @@ export function App() {
   const handleMarkReceived = useCallback(
     async (entry: EntryItem) => {
       if (!authUser) return;
+      if (!acquireEntryBusy(entry.id)) return;
       const label = entryToastLabel(entry);
       const op: OfflineOp = {
         clientOpId: generateClientUuid(),
@@ -800,14 +831,17 @@ export function App() {
       };
 
       if (!navigator.onLine) {
+        releaseEntryBusy(entry.id);
         setIsOnline(false);
         queueOfflineAction(op, dict.offlineSavedLocallyToast);
         return;
       }
 
-      setBusyEntryId(entry.id);
       try {
-        const res = await markEntryReceived(entry.id);
+        const res = await markEntryReceived(entry.id, {
+          receivedAt: op.payload.receivedAt,
+          idempotencyKey: op.clientOpId
+        });
         await loadDashboard(selectedMonth);
         haptic('confirm');
         trackAnonymousEvent('entry_received');
@@ -825,10 +859,20 @@ export function App() {
           queueOfflineAction(op, dict.offlineSavedLocallyToast);
         }
       } finally {
-        setBusyEntryId(null);
+        releaseEntryBusy(entry.id);
       }
     },
-    [authUser, dict, handleSessionExpired, loadDashboard, queueOfflineAction, selectedMonth, showToast]
+    [
+      acquireEntryBusy,
+      authUser,
+      dict,
+      handleSessionExpired,
+      loadDashboard,
+      queueOfflineAction,
+      releaseEntryBusy,
+      selectedMonth,
+      showToast
+    ]
   );
 
   const defaultSendersBySource = useMemo(() => {
@@ -884,6 +928,7 @@ export function App() {
   const handlePartialReceive = useCallback(
     async (entry: EntryItem, paidAmount: number, receivedAt?: string) => {
       if (!authUser) return;
+      if (!acquireEntryBusy(entry.id)) return;
       const label = entryToastLabel(entry);
       const effectiveDate = receivedAt || getTodayYmd();
       const op: OfflineOp = {
@@ -894,14 +939,18 @@ export function App() {
       };
 
       if (!navigator.onLine) {
+        releaseEntryBusy(entry.id);
         setIsOnline(false);
         queueOfflineAction(op, dict.offlineSavedLocallyToast);
         return;
       }
 
-      setBusyEntryId(entry.id);
       try {
-        const res = await markEntryReceived(entry.id, { paidAmount, receivedAt: effectiveDate });
+        const res = await markEntryReceived(entry.id, {
+          paidAmount,
+          receivedAt: effectiveDate,
+          idempotencyKey: op.clientOpId
+        });
         await loadDashboard(selectedMonth);
         const isPartialPayment = paidAmount < entry.remainingAmount - 0.01;
         haptic(isPartialPayment ? 'double' : 'confirm');
@@ -921,15 +970,26 @@ export function App() {
         }
         throw err;
       } finally {
-        setBusyEntryId(null);
+        releaseEntryBusy(entry.id);
       }
     },
-    [authUser, dict, handleSessionExpired, loadDashboard, queueOfflineAction, selectedMonth, showToast]
+    [
+      acquireEntryBusy,
+      authUser,
+      dict,
+      handleSessionExpired,
+      loadDashboard,
+      queueOfflineAction,
+      releaseEntryBusy,
+      selectedMonth,
+      showToast
+    ]
   );
 
   const handleUpdateEntry = useCallback(
     async (entry: EntryItem, patch: UpdateEntryInput) => {
       if (!authUser) return;
+      if (!acquireEntryBusy(entry.id)) return;
       const op: OfflineOp = {
         clientOpId: generateClientUuid(),
         createdAt: new Date().toISOString(),
@@ -938,12 +998,12 @@ export function App() {
       };
 
       if (!navigator.onLine) {
+        releaseEntryBusy(entry.id);
         setIsOnline(false);
         queueOfflineAction(op, dict.offlineSavedLocallyToast);
         return;
       }
 
-      setBusyEntryId(entry.id);
       try {
         const res = await updateEntry(entry.id, patch);
         await loadDashboard(selectedMonth);
@@ -964,15 +1024,26 @@ export function App() {
         }
         throw err;
       } finally {
-        setBusyEntryId(null);
+        releaseEntryBusy(entry.id);
       }
     },
-    [authUser, dict, handleSessionExpired, loadDashboard, queueOfflineAction, selectedMonth, showToast]
+    [
+      acquireEntryBusy,
+      authUser,
+      dict,
+      handleSessionExpired,
+      loadDashboard,
+      queueOfflineAction,
+      releaseEntryBusy,
+      selectedMonth,
+      showToast
+    ]
   );
 
   const handleDeleteEntry = useCallback(
     async (entry: EntryItem) => {
       if (!authUser) return;
+      if (!acquireEntryBusy(entry.id)) return;
       const label = entryToastLabel(entry);
       const op: OfflineOp = {
         clientOpId: generateClientUuid(),
@@ -982,12 +1053,12 @@ export function App() {
       };
 
       if (!navigator.onLine) {
+        releaseEntryBusy(entry.id);
         setIsOnline(false);
         queueOfflineAction(op, dict.offlineSavedLocallyToast);
         return;
       }
 
-      setBusyEntryId(entry.id);
       try {
         const res = await deleteEntry(entry.id);
         await loadDashboard(selectedMonth);
@@ -1008,15 +1079,26 @@ export function App() {
         }
         throw err;
       } finally {
-        setBusyEntryId(null);
+        releaseEntryBusy(entry.id);
       }
     },
-    [authUser, dict, handleSessionExpired, loadDashboard, queueOfflineAction, selectedMonth, showToast]
+    [
+      acquireEntryBusy,
+      authUser,
+      dict,
+      handleSessionExpired,
+      loadDashboard,
+      queueOfflineAction,
+      releaseEntryBusy,
+      selectedMonth,
+      showToast
+    ]
   );
 
   const handleReopenEntry = useCallback(
     async (entry: EntryItem) => {
       if (!authUser) return;
+      if (!acquireEntryBusy(entry.id)) return;
       const label = entryToastLabel(entry);
       const op: OfflineOp = {
         clientOpId: generateClientUuid(),
@@ -1026,12 +1108,12 @@ export function App() {
       };
 
       if (!navigator.onLine) {
+        releaseEntryBusy(entry.id);
         setIsOnline(false);
         queueOfflineAction(op, dict.offlineSavedLocallyToast);
         return;
       }
 
-      setBusyEntryId(entry.id);
       try {
         const res = await reopenEntry(entry.id);
         await loadDashboard(selectedMonth);
@@ -1052,10 +1134,20 @@ export function App() {
         }
         throw err;
       } finally {
-        setBusyEntryId(null);
+        releaseEntryBusy(entry.id);
       }
     },
-    [authUser, dict, handleSessionExpired, loadDashboard, queueOfflineAction, selectedMonth, showToast]
+    [
+      acquireEntryBusy,
+      authUser,
+      dict,
+      handleSessionExpired,
+      loadDashboard,
+      queueOfflineAction,
+      releaseEntryBusy,
+      selectedMonth,
+      showToast
+    ]
   );
 
   const handleUndo = useCallback(async () => {
@@ -1078,6 +1170,7 @@ export function App() {
   const handleToggleExpense = useCallback(
     async (expenseId: string) => {
       if (!authUser) return;
+      if (!acquireExpenseBusy(expenseId)) return;
       const targetExp = dashboard?.expenses.find((e) => e.id === expenseId);
       const nextPaid = targetExp ? !targetExp.paid : true;
       const op: OfflineOp = {
@@ -1088,12 +1181,12 @@ export function App() {
       };
 
       if (!navigator.onLine) {
+        releaseExpenseBusy(expenseId);
         setIsOnline(false);
         queueOfflineAction(op, dict.offlineSavedLocallyToast);
         return;
       }
 
-      setBusyExpenseId(expenseId);
       try {
         await toggleExpensePaid(expenseId, selectedMonth, nextPaid);
         await loadDashboard(selectedMonth);
@@ -1107,10 +1200,20 @@ export function App() {
           queueOfflineAction(op, dict.offlineSavedLocallyToast);
         }
       } finally {
-        setBusyExpenseId(null);
+        releaseExpenseBusy(expenseId);
       }
     },
-    [authUser, dashboard?.expenses, dict.offlineSavedLocallyToast, handleSessionExpired, loadDashboard, queueOfflineAction, selectedMonth]
+    [
+      acquireExpenseBusy,
+      authUser,
+      dashboard?.expenses,
+      dict.offlineSavedLocallyToast,
+      handleSessionExpired,
+      loadDashboard,
+      queueOfflineAction,
+      releaseExpenseBusy,
+      selectedMonth
+    ]
   );
 
   const handleCreateExpense = useCallback(
@@ -1131,7 +1234,7 @@ export function App() {
       }
 
       try {
-        const res = await createExpense({ ...input, id });
+        const res = await createExpense({ ...input, id }, { idempotencyKey: op.clientOpId });
         await loadDashboard(selectedMonth);
         haptic('confirm');
         showToast({
@@ -1157,6 +1260,7 @@ export function App() {
   const handleUpdateExpense = useCallback(
     async (expenseId: string, input: UpdateExpenseInput) => {
       if (!authUser) return;
+      if (!acquireExpenseBusy(expenseId)) return;
       const op: OfflineOp = {
         clientOpId: generateClientUuid(),
         createdAt: new Date().toISOString(),
@@ -1165,12 +1269,12 @@ export function App() {
       };
 
       if (!navigator.onLine) {
+        releaseExpenseBusy(expenseId);
         setIsOnline(false);
         queueOfflineAction(op, dict.offlineSavedLocallyToast);
         return;
       }
 
-      setBusyExpenseId(expenseId);
       try {
         const res = await updateExpense(expenseId, input);
         await loadDashboard(selectedMonth);
@@ -1191,15 +1295,26 @@ export function App() {
         }
         throw err;
       } finally {
-        setBusyExpenseId(null);
+        releaseExpenseBusy(expenseId);
       }
     },
-    [authUser, dict, handleSessionExpired, loadDashboard, queueOfflineAction, selectedMonth, showToast]
+    [
+      acquireExpenseBusy,
+      authUser,
+      dict,
+      handleSessionExpired,
+      loadDashboard,
+      queueOfflineAction,
+      releaseExpenseBusy,
+      selectedMonth,
+      showToast
+    ]
   );
 
   const handleDeleteExpense = useCallback(
     async (expense: ExpenseItem) => {
       if (!authUser) return;
+      if (!acquireExpenseBusy(expense.id)) return;
       const op: OfflineOp = {
         clientOpId: generateClientUuid(),
         createdAt: new Date().toISOString(),
@@ -1208,12 +1323,12 @@ export function App() {
       };
 
       if (!navigator.onLine) {
+        releaseExpenseBusy(expense.id);
         setIsOnline(false);
         queueOfflineAction(op, dict.offlineSavedLocallyToast);
         return;
       }
 
-      setBusyExpenseId(expense.id);
       try {
         const res = await deleteExpense(expense.id);
         await loadDashboard(selectedMonth);
@@ -1232,10 +1347,20 @@ export function App() {
           queueOfflineAction(op, dict.offlineSavedLocallyToast);
         }
       } finally {
-        setBusyExpenseId(null);
+        releaseExpenseBusy(expense.id);
       }
     },
-    [authUser, dict, handleSessionExpired, loadDashboard, queueOfflineAction, selectedMonth, showToast]
+    [
+      acquireExpenseBusy,
+      authUser,
+      dict,
+      handleSessionExpired,
+      loadDashboard,
+      queueOfflineAction,
+      releaseExpenseBusy,
+      selectedMonth,
+      showToast
+    ]
   );
 
   const handleCreateEntry = useCallback(
@@ -1256,7 +1381,7 @@ export function App() {
       }
 
       try {
-        const res = await createEntry({ ...input, id });
+        const res = await createEntry({ ...input, id }, { idempotencyKey: op.clientOpId });
         await loadDashboard(selectedMonth);
         haptic('confirm');
         trackAnonymousEvent('entry_created');
@@ -1603,7 +1728,7 @@ export function App() {
                       entries={dashboard?.pendingEntries ?? []}
                       pendingTotal={dashboard?.pendingTotal ?? 0}
                       today={dashboard?.today ?? initialToday}
-                      busyEntryId={busyEntryId}
+                      busyEntryIds={busyEntryIds}
                       dict={dict}
                       onMarkReceived={(entry) => {
                         triggerHeroPulse(1.45, 0.78);
@@ -1767,7 +1892,7 @@ export function App() {
         theme={prefs.theme}
         expenses={dashboard?.expenses ?? []}
         expensesTotal={dashboard?.expensesTotal ?? 0}
-        busyExpenseId={busyExpenseId}
+        busyExpenseIds={busyExpenseIds}
         keyboardOpen={keyboardOpen}
         dict={dict}
         onToggleExpense={handleToggleExpense}
@@ -1840,6 +1965,7 @@ export function App() {
         open={deleteAccountOpen}
         username={authUser.username}
         isOnline={isOnline}
+        keyboardOpen={keyboardOpen}
         dict={dict}
         onConfirmDelete={handleDeleteAccount}
         onClose={() => setDeleteAccountOpen(false)}

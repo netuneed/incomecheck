@@ -19,7 +19,7 @@ interface ExpensesSheetProps {
   theme: ThemeId;
   expenses: ExpenseItem[];
   expensesTotal: number;
-  busyExpenseId: string | null;
+  busyExpenseIds: ReadonlySet<string>;
   keyboardOpen: boolean;
   dict: CopyDictionary;
   onToggleExpense: (expenseId: string) => void;
@@ -39,7 +39,7 @@ export function ExpensesSheet({
   theme,
   expenses,
   expensesTotal,
-  busyExpenseId,
+  busyExpenseIds,
   keyboardOpen,
   dict,
   onToggleExpense,
@@ -57,14 +57,25 @@ export function ExpensesSheet({
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const scrollBodyRef = useRef<HTMLDivElement | null>(null);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const submitLockRef = useRef(false);
 
   useEffect(() => {
     if (!open) {
+      submitLockRef.current = false;
       setFormMode('closed');
       setEditingId(null);
       setFormError(null);
     }
   }, [open]);
+
+  useEffect(() => {
+    if (formMode === 'closed') return;
+    const timer = window.setTimeout(() => {
+      nameInputRef.current?.focus({ preventScroll: true });
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [formMode, editingId]);
 
   const paidCount = expenses.filter((item) => item.paid).length;
   const parsedAmount = Number(amountStr.replace(/\s+/g, '').replace(',', '.')) || 0;
@@ -102,11 +113,13 @@ export function ExpensesSheet({
 
   const handleFormSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitLockRef.current) return;
     if (!canSubmit) {
       haptic('error');
       setFormError(dict.validationExpenseFields);
       return;
     }
+    submitLockRef.current = true;
     setSubmitting(true);
     setFormError(null);
     try {
@@ -132,6 +145,7 @@ export function ExpensesSheet({
       haptic('error');
       setFormError(err instanceof Error ? err.message : 'Ошибка сохранения');
     } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
     }
   };
@@ -146,6 +160,7 @@ export function ExpensesSheet({
         if (!next) onClose();
       }}
       shouldScaleBackground={!isDesktop}
+      repositionInputs={false}
     >
       <Drawer.Portal>
         <Drawer.Overlay className="vaul-overlay" />
@@ -200,12 +215,12 @@ export function ExpensesSheet({
                   <label className="field-group">
                     <span className="field-label">{dict.expenseNameLabel}</span>
                     <input
+                      ref={nameInputRef}
                       type="text"
                       className="text-input"
                       placeholder={dict.expenseNamePlaceholder}
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      autoFocus
                     />
                   </label>
 
@@ -229,6 +244,7 @@ export function ExpensesSheet({
                         max={31}
                         className="text-input tabular"
                         value={dayStr}
+                        onWheel={(e) => e.currentTarget.blur()}
                         onChange={(e) => setDayStr(e.target.value)}
                       />
                     </label>
@@ -278,7 +294,7 @@ export function ExpensesSheet({
             <div className="expense-check-list is-spotify-flat">
               <AnimatePresence initial={false} mode="popLayout">
                 {expenses.map((item) => {
-                  const isBusy = busyExpenseId === item.id;
+                  const isBusy = busyExpenseIds.has(item.id);
                   const isEditing = formMode === 'edit' && editingId === item.id;
                   return (
                     <motion.div

@@ -10,6 +10,7 @@ import { useIsDesktop } from '../lib/useIsDesktop';
 import { AuraRipple } from './AuraRipple';
 import { ClickSpark } from './ClickSpark';
 import { DotMatrixText, formatDotInputDisplay } from './DotMatrixText';
+import { OledDatePicker } from './OledDatePicker';
 
 const TACTILE_SPRING = { type: 'spring' as const, stiffness: 460, damping: 24 };
 const DETAILS_EASE = [0.23, 1, 0.32, 1] as const;
@@ -32,7 +33,10 @@ interface QuickAddSheetProps {
 }
 
 function isPersistentNavTarget(target: EventTarget | null): boolean {
-  return target instanceof Element && Boolean(target.closest('.persistent-bottom-nav'));
+  return (
+    target instanceof Element &&
+    Boolean(target.closest('.persistent-bottom-nav, .oled-date-portal-layer'))
+  );
 }
 
 export function buildSourceChips(
@@ -85,6 +89,9 @@ export function QuickAddSheet({
   const isDesktop = useIsDesktop();
   const amountInputRef = useRef<HTMLInputElement | null>(null);
   const scrollBodyRef = useRef<HTMLFormElement | null>(null);
+  const submitLockRef = useRef(false);
+  const clientCreateLockRef = useRef(false);
+  const detailsScrollTimerRef = useRef<number | null>(null);
   const nativeAndroid = isNativeAndroid();
 
   const sourceChips = useMemo(
@@ -167,6 +174,14 @@ export function QuickAddSheet({
     dict.sourceOtherLabel
   ]);
 
+  useEffect(() => {
+    return () => {
+      if (detailsScrollTimerRef.current !== null) {
+        window.clearTimeout(detailsScrollTimerRef.current);
+      }
+    };
+  }, []);
+
   const computedAmount =
     inputMode === 'hourly'
       ? Math.round((Number(hoursStr) || 0) * (Number(rateStr) || 0))
@@ -209,12 +224,14 @@ export function QuickAddSheet({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitLockRef.current) return;
     if (!Number.isFinite(computedAmount) || computedAmount <= 0) {
       haptic('error');
       setError(dict.validationAmountPositive);
       return;
     }
 
+    submitLockRef.current = true;
     setSubmitting(true);
     setError(null);
     try {
@@ -241,17 +258,20 @@ export function QuickAddSheet({
       haptic('error');
       setError(err instanceof Error ? err.message : 'Ошибка сохранения');
     } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
     }
   };
 
   const handleQuickCreateClient = async () => {
+    if (clientCreateLockRef.current) return;
     const cleanName = (quickClientName.trim() || sender.trim()).slice(0, 80);
     if (!cleanName) {
       haptic('error');
       setError(dict.clientsNameRequiredError);
       return;
     }
+    clientCreateLockRef.current = true;
     setCreatingClient(true);
     setError(null);
     try {
@@ -272,6 +292,7 @@ export function QuickAddSheet({
       haptic('error');
       setError(err instanceof Error ? err.message : 'Ошибка сохранения клиента');
     } finally {
+      clientCreateLockRef.current = false;
       setCreatingClient(false);
     }
   };
@@ -648,12 +669,14 @@ export function QuickAddSheet({
                     </div>
 
                     {expectedPreset === 'custom' ? (
-                      <input
-                        type="date"
-                        className="text-input is-velvet-input tabular"
-                        aria-label={dict.expectedDateLabel}
+                      <OledDatePicker
                         value={expectedCustomDate}
-                        onChange={(e) => setExpectedCustomDate(e.target.value)}
+                        onChange={setExpectedCustomDate}
+                        dict={dict}
+                        label={dict.expectedDateLabel}
+                        ariaLabel={dict.expectedDateLabel}
+                        variant="velvet"
+                        defaultOpen
                       />
                     ) : null}
                   </div>
@@ -679,11 +702,15 @@ export function QuickAddSheet({
                       setDetailsOpen((v) => {
                         const next = !v;
                         if (next) {
-                          window.setTimeout(() => {
+                          if (detailsScrollTimerRef.current !== null) {
+                            window.clearTimeout(detailsScrollTimerRef.current);
+                          }
+                          detailsScrollTimerRef.current = window.setTimeout(() => {
                             scrollBodyRef.current?.scrollTo({
                               top: scrollBodyRef.current.scrollHeight,
                               behavior: 'smooth'
                             });
+                            detailsScrollTimerRef.current = null;
                           }, 120);
                         }
                         return next;
@@ -757,6 +784,7 @@ export function QuickAddSheet({
                                   inputMode="decimal"
                                   className="text-input is-velvet-input tabular"
                                   value={hoursStr}
+                                  onWheel={(e) => e.currentTarget.blur()}
                                   onChange={(e) => setHoursStr(e.target.value)}
                                 />
                               </label>
@@ -770,23 +798,25 @@ export function QuickAddSheet({
                                   className="text-input is-velvet-input tabular"
                                   placeholder="500"
                                   value={rateStr}
+                                  onWheel={(e) => e.currentTarget.blur()}
                                   onChange={(e) => setRateStr(e.target.value)}
                                 />
                               </label>
                             </div>
                           ) : null}
 
-                          <label className="field-group">
+                          <div className="field-group">
                             <span className="field-label is-velvet-label">
                               {status === 'received' ? dict.receivedDateLabel : dict.dateLabel}
                             </span>
-                            <input
-                              type="date"
-                              className="text-input is-velvet-input tabular"
+                            <OledDatePicker
                               value={createdAt}
-                              onChange={(e) => setCreatedAt(e.target.value)}
+                              onChange={setCreatedAt}
+                              dict={dict}
+                              label={status === 'received' ? dict.receivedDateLabel : dict.dateLabel}
+                              variant="velvet"
                             />
-                          </label>
+                          </div>
                         </div>
                       </motion.div>
                     ) : null}

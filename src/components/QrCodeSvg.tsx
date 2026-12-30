@@ -39,7 +39,7 @@ export function QrCodeSvg({ value, size = 208, label = 'QR code' }: QrCodeSvgPro
   const total = pathData.count + margin * 2;
 
   return (
-    <div className="tg-qr-frame" role="img" aria-label={label}>
+    <div className="tg-qr-frame" role="img" aria-label={label} draggable={false}>
       <svg
         width={size}
         height={size}

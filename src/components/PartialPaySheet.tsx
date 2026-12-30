@@ -17,6 +17,7 @@ import { useIsDesktop } from '../lib/useIsDesktop';
 import { AuraRipple } from './AuraRipple';
 import { ClickSpark } from './ClickSpark';
 import { DotMatrixText, formatDotInputDisplay } from './DotMatrixText';
+import { OledDatePicker } from './OledDatePicker';
 import { buildSourceChips } from './QuickAddSheet';
 
 const TACTILE_SPRING = { type: 'spring' as const, stiffness: 460, damping: 24 };
@@ -42,7 +43,10 @@ interface PartialPaySheetProps {
 }
 
 function isPersistentNavTarget(target: EventTarget | null): boolean {
-  return target instanceof Element && Boolean(target.closest('.persistent-bottom-nav'));
+  return (
+    target instanceof Element &&
+    Boolean(target.closest('.persistent-bottom-nav, .oled-date-portal-layer'))
+  );
 }
 
 function DotSep() {
@@ -105,6 +109,8 @@ export function PartialPaySheet({
   const isDesktop = useIsDesktop();
   const payInputRef = useRef<HTMLInputElement | null>(null);
   const editAmountInputRef = useRef<HTMLInputElement | null>(null);
+  const submitLockRef = useRef(false);
+  const clientCreateLockRef = useRef(false);
   const nativeAndroid = isNativeAndroid();
 
   const sourceChips = useMemo(
@@ -224,11 +230,13 @@ export function PartialPaySheet({
 
   const handlePaySubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitLockRef.current) return;
     if (!entry || !isPayValid) {
       haptic('error');
       setError(dict.validationAmountPositive);
       return;
     }
+    submitLockRef.current = true;
     setSubmitting(true);
     setError(null);
     try {
@@ -238,6 +246,7 @@ export function PartialPaySheet({
       haptic('error');
       setError(err instanceof Error ? err.message : 'Ошибка сохранения');
     } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
     }
   };
@@ -277,12 +286,14 @@ export function PartialPaySheet({
   };
 
   const handleQuickCreateClient = async () => {
+    if (clientCreateLockRef.current) return;
     const cleanName = (quickClientName.trim() || sender.trim()).slice(0, 80);
     if (!cleanName) {
       haptic('error');
       setError(dict.clientsNameRequiredError);
       return;
     }
+    clientCreateLockRef.current = true;
     setCreatingClient(true);
     setError(null);
     try {
@@ -303,6 +314,7 @@ export function PartialPaySheet({
       haptic('error');
       setError(err instanceof Error ? err.message : 'Ошибка сохранения клиента');
     } finally {
+      clientCreateLockRef.current = false;
       setCreatingClient(false);
     }
   };
@@ -321,7 +333,7 @@ export function PartialPaySheet({
 
   const handleEditSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!entry) return;
+    if (!entry || submitLockRef.current) return;
     if (editAmountBelowPaid) {
       haptic('error');
       setError(dict.entryAmountBelowPaidError(formatRubles(entry.paidAmount)));
@@ -333,6 +345,7 @@ export function PartialPaySheet({
       return;
     }
 
+    submitLockRef.current = true;
     setSubmitting(true);
     setError(null);
     try {
@@ -355,12 +368,14 @@ export function PartialPaySheet({
       haptic('error');
       setError(err instanceof Error ? err.message : 'Ошибка сохранения');
     } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
     }
   };
 
   const handleDelete = async () => {
-    if (!entry) return;
+    if (!entry || submitLockRef.current) return;
+    submitLockRef.current = true;
     haptic('delete');
     setSubmitting(true);
     setError(null);
@@ -371,12 +386,14 @@ export function PartialPaySheet({
       haptic('error');
       setError(err instanceof Error ? err.message : 'Ошибка удаления');
     } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
     }
   };
 
   const handleReopen = async () => {
-    if (!entry) return;
+    if (!entry || submitLockRef.current) return;
+    submitLockRef.current = true;
     haptic('warning');
     setSubmitting(true);
     setError(null);
@@ -387,6 +404,7 @@ export function PartialPaySheet({
       haptic('error');
       setError(err instanceof Error ? err.message : 'Ошибка переноса');
     } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
     }
   };
@@ -596,15 +614,17 @@ export function PartialPaySheet({
                         </div>
 
                         {payDateOpen ? (
-                          <label className="field-group">
+                          <div className="field-group">
                             <span className="field-label is-velvet-label">{dict.receivedDateLabel}</span>
-                            <input
-                              type="date"
-                              className="text-input is-velvet-input tabular"
+                            <OledDatePicker
                               value={payDateStr}
-                              onChange={(e) => setPayDateStr(e.target.value)}
+                              onChange={setPayDateStr}
+                              dict={dict}
+                              label={dict.receivedDateLabel}
+                              variant="velvet"
+                              defaultOpen
                             />
-                          </label>
+                          </div>
                         ) : null}
 
                         {linkedClient || entry.sender ? (
@@ -786,17 +806,18 @@ export function PartialPaySheet({
                               }}
                             />
                           </label>
-                          <label className="field-group">
+                          <div className="field-group">
                             <span className="field-label is-velvet-label">
                               {isPending ? dict.dateLabel : dict.receivedDateLabel}
                             </span>
-                            <input
-                              type="date"
-                              className="text-input is-velvet-input tabular"
+                            <OledDatePicker
                               value={dateStr}
-                              onChange={(e) => setDateStr(e.target.value)}
+                              onChange={setDateStr}
+                              dict={dict}
+                              label={isPending ? dict.dateLabel : dict.receivedDateLabel}
+                              variant="velvet"
                             />
-                          </label>
+                          </div>
                         </div>
 
                         {/* Link existing client or create one inline */}
@@ -976,11 +997,14 @@ export function PartialPaySheet({
                               </motion.button>
                             </div>
                             {expectedPreset === 'custom' ? (
-                              <input
-                                type="date"
-                                className="text-input is-velvet-input tabular"
+                              <OledDatePicker
                                 value={expectedCustomDate}
-                                onChange={(e) => setExpectedCustomDate(e.target.value)}
+                                onChange={setExpectedCustomDate}
+                                dict={dict}
+                                label={dict.expectedDateLabel}
+                                ariaLabel={dict.expectedDateLabel}
+                                variant="velvet"
+                                defaultOpen
                               />
                             ) : null}
                           </div>

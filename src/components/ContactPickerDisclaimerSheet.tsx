@@ -30,6 +30,7 @@ export function ContactPickerDisclaimerSheet({
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
+      repositionInputs={false}
     >
       <Drawer.Portal>
         <Drawer.Overlay className="vaul-overlay is-top-modal" />

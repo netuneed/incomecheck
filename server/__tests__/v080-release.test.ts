@@ -68,7 +68,7 @@ test('v0.8.0: Clients CRUD, bodyLimit, rate-limiter maxKeys & 429, honeypot, Ope
       cookieSecure: 'false',
       selfHostedFullAccess: false,
       betaProUnlocked: false,
-      latestAppVersion: '0.9.3',
+      latestAppVersion: '0.9.4',
       latestAppDownloadUrl: 'https://github.com/example/incomecheck/releases/latest',
       healthRateLimitMaxPerIp: 5,
       heavyRateLimitMaxPerUser: 3,
@@ -572,8 +572,8 @@ test('v0.8.0: Clients CRUD, bodyLimit, rate-limiter maxKeys & 429, honeypot, Ope
       currentServerVersion: string;
       downloadUrl: string | null;
     };
-    assert.equal(verJson.latestVersion, '0.9.3');
-    assert.equal(verJson.currentServerVersion, '0.9.3');
+    assert.equal(verJson.latestVersion, '0.9.4');
+    assert.equal(verJson.currentServerVersion, '0.9.4');
     assert.equal(verJson.downloadUrl, 'https://github.com/example/incomecheck/releases/latest');
   });
 });

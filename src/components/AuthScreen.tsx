@@ -18,6 +18,7 @@ import {
   registerAccount,
   verifyPasskeyLogin
 } from '../lib/api';
+import { useAndroidBack } from '../lib/androidBackStack';
 import { haptic, resolveApiUrl } from '../lib/nativeBridge';
 import type {
   AuthUser,
@@ -93,6 +94,18 @@ export function AuthScreen({
   const lastTypePulseRef = useRef(0);
   const langMenuRef = useRef<HTMLDivElement | null>(null);
   const inviteInputRef = useRef<HTMLInputElement | null>(null);
+  const submitLockRef = useRef(false);
+  const passkeyLockRef = useRef(false);
+  const inviteFocusTimerRef = useRef<number | null>(null);
+
+  useAndroidBack(langMenuOpen, () => {
+    haptic('tap');
+    setLangMenuOpen(false);
+  });
+  useAndroidBack(telegramModalOpen, () => {
+    haptic('tap');
+    setTelegramModalOpen(false);
+  });
 
   const supportsPasskeys = typeof window !== 'undefined' && browserSupportsWebAuthn();
 
@@ -123,14 +136,27 @@ export function AuthScreen({
   const revealInviteField = useCallback((shouldFocus = true) => {
     setInviteFieldOpen(true);
     if (shouldFocus) {
-      window.setTimeout(() => {
+      if (inviteFocusTimerRef.current !== null) {
+        window.clearTimeout(inviteFocusTimerRef.current);
+      }
+      inviteFocusTimerRef.current = window.setTimeout(() => {
         inviteInputRef.current?.focus({ preventScroll: true });
+        inviteFocusTimerRef.current = null;
       }, 60);
     }
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (inviteFocusTimerRef.current !== null) {
+        window.clearTimeout(inviteFocusTimerRef.current);
+      }
+    };
+  }, []);
+
   const handleLoginSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitLockRef.current) return;
     setError(null);
     triggerWave(1.35, 0.5);
 
@@ -146,6 +172,7 @@ export function AuthScreen({
       return;
     }
 
+    submitLockRef.current = true;
     setBusy(true);
     try {
       const res = await loginAccount({ username: trimmedUser, password });
@@ -155,12 +182,14 @@ export function AuthScreen({
       haptic('error');
       setError(err instanceof Error ? err.message : 'Ошибка входа');
     } finally {
+      submitLockRef.current = false;
       setBusy(false);
     }
   };
 
   const handleRegisterSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitLockRef.current) return;
     setError(null);
     triggerWave(1.35, 0.5);
 
@@ -186,6 +215,7 @@ export function AuthScreen({
       return;
     }
 
+    submitLockRef.current = true;
     setBusy(true);
     try {
       const res = await registerAccount({
@@ -204,11 +234,14 @@ export function AuthScreen({
       }
       setError(message);
     } finally {
+      submitLockRef.current = false;
       setBusy(false);
     }
   };
 
   const handlePasskeyLogin = async () => {
+    if (passkeyLockRef.current || submitLockRef.current) return;
+    passkeyLockRef.current = true;
     setError(null);
     haptic('tap');
     triggerWave(1.15, 0.5);
@@ -227,6 +260,7 @@ export function AuthScreen({
         setError(err instanceof Error ? err.message : 'Не удалось войти по Passkey');
       }
     } finally {
+      passkeyLockRef.current = false;
       setPasskeyBusy(false);
     }
   };

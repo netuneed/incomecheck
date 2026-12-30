@@ -61,6 +61,12 @@ const SHARED_OLED_STYLES = `
     --surface: rgba(255, 255, 255, 0.05);
     --surface-card: rgba(255, 255, 255, 0.042);
     --surface-hover: rgba(255, 255, 255, 0.1);
+    --surface-input-focus: rgba(255, 255, 255, 0.13);
+    --autofill-bg: #121215;
+    --autofill-focus-bg: #1b1b21;
+    --glow-input-focus: inset 0 0 24px rgba(138, 185, 158, 0.15), 0 8px 22px rgba(0, 0, 0, 0.42);
+    --glow-input-kb: inset 0 0 0 2px rgba(138, 185, 158, 0.55), inset 0 0 24px rgba(138, 185, 158, 0.18);
+    --selection-bg: rgba(138, 185, 158, 0.28);
     --ink: #ffffff;
     --ink-2: #a0a0aa;
     --ink-3: #787884;
@@ -100,7 +106,12 @@ const SHARED_OLED_STYLES = `
     font-family: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     -webkit-font-smoothing: antialiased;
     line-height: 1.56;
+    overscroll-behavior: none;
     scrollbar-width: none;
+  }
+  ::selection {
+    background: var(--selection-bg);
+    color: #ffffff;
   }
   html::-webkit-scrollbar, body::-webkit-scrollbar { width: 0; height: 0; }
   .sr-only {
@@ -149,9 +160,12 @@ const SHARED_OLED_STYLES = `
     display: inline-flex;
     align-items: center;
     min-height: 44px;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
     transition: opacity 200ms var(--ease), transform 140ms var(--ease);
   }
-  .brand:hover { opacity: 0.9; }
   .brand:active { transform: scale(0.98); }
   .dot-matrix-brand {
     position: relative;
@@ -196,14 +210,18 @@ const SHARED_OLED_STYLES = `
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
     transition: background-color 200ms var(--ease), transform 140ms var(--ease);
   }
-  .pill-link:hover { background: var(--surface-hover); }
   .pill-link:active { transform: scale(0.97); }
   .pill-link:focus-visible,
   .brand:focus-visible,
   .btn:focus-visible,
-  .inline-link:focus-visible {
+  .inline-link:focus-visible,
+  #del-confirm:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
@@ -301,14 +319,36 @@ const SHARED_OLED_STYLES = `
     border: 0;
     background: rgba(255, 255, 255, 0.08);
     color: var(--ink);
+    caret-color: var(--accent);
     font: inherit;
-    font-size: 15px;
+    font-size: 16px;
     outline: none;
     transition: background-color 200ms var(--ease), box-shadow 200ms var(--ease);
   }
-  .input:focus {
-    background: rgba(255, 255, 255, 0.12);
-    box-shadow: 0 0 0 2px rgba(138, 185, 158, 0.35);
+  .input:focus,
+  .input:focus-visible {
+    outline: none;
+    background: var(--surface-input-focus);
+    box-shadow: var(--glow-input-focus);
+  }
+  html.is-kb-nav .input:focus-visible {
+    box-shadow: var(--glow-input-kb);
+  }
+  .input:-webkit-autofill,
+  .input:-webkit-autofill:hover,
+  .input:autofill {
+    -webkit-text-fill-color: var(--ink);
+    caret-color: var(--accent);
+    -webkit-box-shadow: 0 0 0 1000px var(--autofill-bg) inset;
+    box-shadow: 0 0 0 1000px var(--autofill-bg) inset;
+    transition: background-color 9999s ease-in-out 0s;
+  }
+  .input:-webkit-autofill:focus,
+  .input:autofill:focus {
+    -webkit-text-fill-color: var(--ink);
+    caret-color: var(--accent);
+    -webkit-box-shadow: 0 0 0 1000px var(--autofill-focus-bg) inset;
+    box-shadow: 0 0 0 1000px var(--autofill-focus-bg) inset;
   }
   .check-row {
     display: flex;
@@ -342,6 +382,10 @@ const SHARED_OLED_STYLES = `
     justify-content: center;
     gap: 8px;
     text-decoration: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
     transition: background-color 200ms var(--ease), transform 140ms var(--ease), opacity 200ms var(--ease);
   }
   .btn:active { transform: scale(0.97); }
@@ -350,12 +394,16 @@ const SHARED_OLED_STYLES = `
     background: var(--accent);
     color: var(--accent-ink);
   }
-  .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
   .btn-danger {
     background: var(--danger-bg);
     color: var(--danger);
   }
-  .btn-danger:hover:not(:disabled) { background: var(--danger-hover); }
+  @media (hover: hover) and (pointer: fine) {
+    .brand:hover { opacity: 0.9; }
+    .pill-link:hover { background: var(--surface-hover); }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn-danger:hover:not(:disabled) { background: var(--danger-hover); }
+  }
   .status-slot {
     min-height: 22px;
     font-size: 13.5px;
@@ -626,7 +674,17 @@ export function renderDeleteAccountPageHtml(): string {
 
     <script>
       (function () {
+        var root = document.documentElement;
+        window.addEventListener('keydown', function (e) {
+          if (e.key === 'Tab') root.classList.add('is-kb-nav');
+        });
+        window.addEventListener('pointerdown', function () {
+          root.classList.remove('is-kb-nav');
+        }, { passive: true });
+      })();
+      (function () {
         var sessionUser = null;
+        var inFlight = false;
         var form = document.getElementById('delete-form');
         var credsFields = document.getElementById('creds-fields');
         var phraseField = document.getElementById('phrase-field');
@@ -659,6 +717,7 @@ export function renderDeleteAccountPageHtml(): string {
 
         form.addEventListener('submit', function (e) {
           e.preventDefault();
+          if (inFlight) return;
           setStatus('');
 
           if (!confirmBox.checked) {
@@ -684,6 +743,7 @@ export function renderDeleteAccountPageHtml(): string {
             return;
           }
 
+          inFlight = true;
           submitBtn.disabled = true;
           setStatus('Удаляем аккаунт...', true);
 
@@ -728,6 +788,7 @@ export function renderDeleteAccountPageHtml(): string {
               deletedDone.classList.remove('hidden');
             })
             .catch(function (err) {
+              inFlight = false;
               setStatus(err && err.message ? err.message : 'Ошибка удаления аккаунта');
               submitBtn.disabled = false;
             });

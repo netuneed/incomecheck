@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AlertTriangle, Check, ExternalLink, Trash2, X } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { Drawer } from 'vaul';
@@ -11,6 +11,7 @@ interface DeleteAccountSheetProps {
   open: boolean;
   username: string;
   isOnline: boolean;
+  keyboardOpen: boolean;
   dict: CopyDictionary;
   onConfirmDelete: (input: { password?: string; confirmSession?: boolean }) => Promise<void>;
   onClose: () => void;
@@ -20,11 +21,13 @@ export function DeleteAccountSheet({
   open,
   username,
   isOnline,
+  keyboardOpen,
   dict,
   onConfirmDelete,
   onClose
 }: DeleteAccountSheetProps) {
   const prefersReduced = useReducedMotion();
+  const submitLockRef = useRef(false);
   const [password, setPassword] = useState('');
   const [useSessionMode, setUseSessionMode] = useState(false);
   const [sessionConfirmed, setSessionConfirmed] = useState(false);
@@ -33,6 +36,7 @@ export function DeleteAccountSheet({
 
   useEffect(() => {
     if (!open) {
+      submitLockRef.current = false;
       setPassword('');
       setUseSessionMode(false);
       setSessionConfirmed(false);
@@ -43,6 +47,7 @@ export function DeleteAccountSheet({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitLockRef.current) return;
     setError(null);
 
     if (!useSessionMode) {
@@ -57,6 +62,7 @@ export function DeleteAccountSheet({
       return;
     }
 
+    submitLockRef.current = true;
     haptic('delete');
     setBusy(true);
     try {
@@ -68,6 +74,7 @@ export function DeleteAccountSheet({
       haptic('error');
       setError(err instanceof Error ? err.message : 'Ошибка удаления аккаунта');
     } finally {
+      submitLockRef.current = false;
       setBusy(false);
     }
   };
@@ -78,10 +85,13 @@ export function DeleteAccountSheet({
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
+      repositionInputs={false}
     >
       <Drawer.Portal>
         <Drawer.Overlay className="vaul-overlay is-top-modal" />
-        <Drawer.Content className="vaul-content is-contact-disclaimer-sheet">
+        <Drawer.Content
+          className={`vaul-content is-contact-disclaimer-sheet${keyboardOpen ? ' is-keyboard-open' : ''}`}
+        >
           <div className="vaul-handle-bar" aria-hidden="true" />
           <form className="contact-disclaimer-body" noValidate onSubmit={handleSubmit}>
             <div className="contact-disclaimer-head">

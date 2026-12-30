@@ -49,6 +49,7 @@ import {
   verifyPasskeyRegister
 } from '../lib/api';
 import { checkForAppUpdate, IS_PLAY_FLAVOR, type AppUpdateInfo } from '../lib/appUpdates';
+import { useAndroidBack } from '../lib/androidBackStack';
 import {
   getLocalNotificationPermission,
   getNativeApiBaseUrl,
@@ -199,6 +200,15 @@ export function SettingsSheet({
   const [notifTesting, setNotifTesting] = useState(false);
   const [timeMenuOpen, setTimeMenuOpen] = useState(false);
   const timeMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useAndroidBack(timeMenuOpen, () => {
+    haptic('tap');
+    setTimeMenuOpen(false);
+  });
+  useAndroidBack(telegramLinkModalOpen, () => {
+    haptic('tap');
+    setTelegramLinkModalOpen(false);
+  });
 
   const [inviteLabel, setInviteLabel] = useState('');
   const [inviteMaxUses, setInviteMaxUses] = useState<1 | 5>(1);
@@ -719,7 +729,7 @@ export function SettingsSheet({
 
   const localNotifActive = notifPrefs.channel === 'app' || notifPrefs.channel === 'both';
   const showAndroidDeniedHint = nativePlatform && localNotifActive && notifPerm === 'denied';
-  const appVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.9.3';
+  const appVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.9.4';
 
   return (
     <>
@@ -729,6 +739,7 @@ export function SettingsSheet({
         if (!next) onClose();
       }}
       shouldScaleBackground={!isDesktop}
+      repositionInputs={false}
     >
       <Drawer.Portal>
         <Drawer.Overlay className="vaul-overlay" />

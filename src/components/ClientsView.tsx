@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   BookUser,
   ChevronRight,
@@ -16,6 +16,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { Drawer } from 'vaul';
 import type { CopyDictionary } from '../i18n/dictionary';
 import { fetchClientEntries } from '../lib/api';
+import { useAndroidBack } from '../lib/androidBackStack';
 import { formatRubles, formatShortDate } from '../lib/format';
 import { haptic } from '../lib/nativeBridge';
 import type {
@@ -116,11 +117,24 @@ export function ClientsView({
   const [noteVal, setNoteVal] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [formBusy, setFormBusy] = useState(false);
+  const formSubmitLockRef = useRef(false);
+  const deleteLockRef = useRef(false);
 
   const selectedClient = useMemo(
     () => (selectedClientId ? clients.find((c) => c.id === selectedClientId) ?? null : null),
     [clients, selectedClientId]
   );
+
+  // Android Back button: close mobile client detail drawer first, then add/edit form drawer on top
+  useAndroidBack(!isDesktop && Boolean(selectedClient), () => {
+    haptic('tap');
+    setSelectedClientId(null);
+  });
+  useAndroidBack(formOpen, () => {
+    haptic('tap');
+    setFormOpen(false);
+    setEditingClient(null);
+  });
 
   useEffect(() => {
     onSheetVisibilityChange?.((!isDesktop && Boolean(selectedClient)) || formOpen);
@@ -260,6 +274,7 @@ export function ClientsView({
 
   const handleFormSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (formSubmitLockRef.current) return;
     const cleanName = nameVal.trim();
     if (!cleanName) {
       haptic('error');
@@ -267,6 +282,7 @@ export function ClientsView({
       return;
     }
 
+    formSubmitLockRef.current = true;
     setFormBusy(true);
     setFormError(null);
     try {
@@ -294,6 +310,7 @@ export function ClientsView({
       haptic('error');
       setFormError(err instanceof Error ? err.message : 'Ошибка сохранения клиента');
     } finally {
+      formSubmitLockRef.current = false;
       setFormBusy(false);
     }
   };
@@ -334,16 +351,21 @@ export function ClientsView({
   };
 
   const handleDeleteSelectedClient = async () => {
-    if (!selectedClient) return;
+    if (!selectedClient || deleteLockRef.current) return;
     if (!confirmDelete) {
       haptic('warning');
       setConfirmDelete(true);
       return;
     }
+    deleteLockRef.current = true;
     const target = selectedClient;
     setSelectedClientId(null);
     setConfirmDelete(false);
-    await onDeleteClient(target);
+    try {
+      await onDeleteClient(target);
+    } finally {
+      deleteLockRef.current = false;
+    }
   };
 
   const selectedTelHref = selectedClient ? cleanTelHref(selectedClient.phone) : null;
@@ -423,6 +445,10 @@ export function ClientsView({
           <span>{dict.clientsPickFromBookBtn}</span>
         </motion.button>
       </div>
+
+      {!isOnline ? (
+        <p className="clients-offline-hint">{dict.offlineBadge}: {dict.loadError}</p>
+      ) : null}
 
       {/* Flat OLED Client Cards List */}
       {clients.length === 0 ? (
@@ -784,6 +810,7 @@ export function ClientsView({
           if (!next) setSelectedClientId(null);
         }}
         shouldScaleBackground
+        repositionInputs={false}
       >
         <Drawer.Portal>
           <Drawer.Overlay className="vaul-overlay" />
