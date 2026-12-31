@@ -14,6 +14,13 @@
   font-display: swap;
 }
 
+/* Animatable left-edge marquee mask length (0px = 100% sharp at rest/0%, fades smoothly only while sliding left) */
+@property --marquee-left-fade {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
 :root {
   /* Typography */
   --font-sans: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -40,7 +47,7 @@
   --space-6: 24px;
   --space-8: 32px;
 
-  /* Radii (Veri DNA v0.6.0: generous 38-40px curves) */
+  /* Radii (Veri DNA: generous 38-40px curves, compensated in @supports squircle) */
   --radius-card: 38px;
   --radius-sheet: 40px;
   --radius-row: 20px;
@@ -68,11 +75,13 @@
   /* Pure OLED canvas */
   --bg-canvas: #000000;
   --focus-ring: #8ab99e;
+  --color-scheme-mode: dark;
 }
 
-/* Theme 1: Aura Dark v0.9.6 (Original Lilac + Peach Palette, Pure OLED #000000 Sheets) */
+/* ==================== Theme 1: Aura Dark v0.9.7 (Default Palette: Aura Multi / Veri Spectrum) ==================== */
 :root,
 [data-theme='aura'] {
+  --color-scheme-mode: dark;
   --bg-canvas: #000000;
   --surface-card: #000000;
   --surface-elevated: #0a0a0c;
@@ -87,12 +96,33 @@
   --surface-control-hover: rgba(255, 255, 255, 0.125);
   --surface-input: rgba(255, 255, 255, 0.065);
   --surface-input-focus: rgba(255, 255, 255, 0.13);
-  --surface-velvet-input-focus: rgba(12, 22, 17, 0.68);
+  --surface-search-bg: rgba(255, 255, 255, 0.08);
+  --surface-card-idle: rgba(255, 255, 255, 0.055);
+  --surface-card-idle-hover: rgba(255, 255, 255, 0.095);
+  --surface-overlay-pill: rgba(255, 255, 255, 0.13);
+  --surface-overlay-pill-hover: rgba(255, 255, 255, 0.21);
+  --surface-handle: rgba(255, 255, 255, 0.24);
+  --surface-handle-aura: rgba(255, 255, 255, 0.34);
+  --surface-backdrop: rgba(0, 0, 0, 0.78);
+  --surface-pin-dot-idle: rgba(255, 255, 255, 0.18);
+  --surface-velvet-sheet: #050c14;
+  --surface-velvet-input: rgba(8, 16, 20, 0.46);
+  --surface-velvet-input-hover: rgba(8, 16, 20, 0.58);
+  --surface-velvet-input-focus: rgba(10, 22, 24, 0.72);
+  --surface-velvet-chip: rgba(8, 14, 18, 0.42);
+  --surface-velvet-chip-hover: rgba(8, 14, 18, 0.56);
+  --surface-velvet-seg: rgba(8, 14, 18, 0.34);
+  --surface-velvet-pill: rgba(255, 255, 255, 0.14);
+  --surface-velvet-pill-hover: rgba(255, 255, 255, 0.22);
+  --ink-on-velvet: #ffffff;
+  --ink-on-velvet-muted: rgba(255, 255, 255, 0.76);
+  --ink-on-velvet-subtle: rgba(255, 255, 255, 0.52);
   --autofill-bg: #121215;
   --autofill-focus-bg: #1c1c22;
-  --autofill-velvet-bg: #0f1713;
-  --autofill-velvet-focus-bg: #14221b;
+  --autofill-velvet-bg: #0c171c;
+  --autofill-velvet-focus-bg: #122328;
   --selection-bg: rgba(138, 185, 158, 0.28);
+  --selection-ink: #ffffff;
   --surface-row-hover: rgba(255, 255, 255, 0.075);
   --pin-key-hover: rgba(255, 255, 255, 0.08);
   --pin-key-active: rgba(138, 185, 158, 0.22);
@@ -101,59 +131,68 @@
   --tint-positive-soft: rgba(138, 185, 158, 0.15);
   --glow-qr-frame: 0 12px 36px rgba(0, 0, 0, 0.72), 0 0 28px rgba(138, 185, 158, 0.16);
   --glow-lang-dropdown: 0 18px 46px rgba(0, 0, 0, 0.94), 0 0 26px rgba(138, 185, 158, 0.14);
+  --glow-sheet: 0 -20px 56px rgba(0, 0, 0, 0.94), inset 0 2px 4px -1px rgba(255, 255, 255, 0.16);
+  --glow-dialog-desktop: 0 32px 88px rgba(0, 0, 0, 0.94), inset 0 2px 4px -1px rgba(255, 255, 255, 0.14);
+  --glow-dropdown-top: 0 24px 56px rgba(0, 0, 0, 0.94), inset 0 -1.5px 3px -1px rgba(255, 255, 255, 0.1);
+  --glow-rim-card: inset 0 2px 4px -1px rgba(255, 255, 255, 0.24), inset 0 -1.5px 3px -1px rgba(255, 255, 255, 0.08);
+  --glow-rim-cta: inset 0 2px 3px -1px rgba(255, 255, 255, 0.28), inset 0 -1.5px 3px -1px rgba(0, 0, 0, 0.16);
+  --glow-cta: 0 0 28px rgba(138, 185, 158, 0.28);
+  --glow-cta-full: 0 0 28px rgba(138, 185, 158, 0.28), inset 0 2px 3px -1px rgba(255, 255, 255, 0.28), inset 0 -1.5px 3px -1px rgba(0, 0, 0, 0.16);
+  --glow-cta-velvet: 0 10px 26px rgba(3, 12, 8, 0.44), inset 0 2px 3px -1px rgba(255, 255, 255, 0.34), inset 0 -1.5px 3px -1px rgba(5, 18, 11, 0.18);
   --spark-primary: #8ab99e;
   --spark-secondary: #e6d7a8;
-  --accent-pending-soft: #e5b9ac;
-  --velvet-pending-base-bg: #0b070b;
+  --accent-pending-soft: #9bb8ff;
+  --accent-negative-card: #ffd0cc;
+  --scrollbar-thumb: rgba(255, 255, 255, 0.16);
 
-  /* Named Veri gradient & glow tokens */
+  /* Hero Waves RGB tokens (read dynamically by HeroAura.tsx) */
+  --wave-rgb-a: 230, 215, 168;
+  --wave-rgb-b: 156, 202, 178;
+  --wave-rgb-c: 248, 238, 208;
+  --wave-rgb-core: 255, 250, 232;
+  --wave-rgb-axis: 230, 215, 168;
+  --wave-glow-mul: 1;
+
+  /* DotMatrix SVG glint stops */
+  --dot-glint-base: #f5f5f8;
+  --dot-glint-mid: #ffffff;
+  --dot-glint-peak: #f0e0b2;
+
+  /* Named circular radial Veri gradients (Aura Multi / Veri Spectrum) */
   --gradient-expenses: radial-gradient(
-    ellipse 68% 92% at 50% 50%,
-    #26071a 0%,
-    #461231 22%,
-    #7e2358 44%,
-    #b64b8c 65%,
-    #d98ec1 84%,
+    ellipse 72% 96% at 50% 52%,
+    #1e0514 0%,
+    #481131 28%,
+    #7e2358 54%,
+    #b85290 78%,
     #e5b1d5 100%
   );
-  --gradient-waiting: linear-gradient(135deg, #6a6070 0%, #8f6e76 48%, #d48378 100%);
-  --gradient-sheet-income: radial-gradient(
-    ellipse 74% 52% at 50% 42%,
-    #050d08 0%,
-    #0a1811 26%,
-    #1c3b2c 49%,
-    #527f67 74%,
-    #7ca990 90%,
-    #8ab99e 100%
+  --gradient-waiting: radial-gradient(
+    ellipse 78% 92% at 44% 56%,
+    #060914 0%,
+    #0b1433 30%,
+    #1a3a9c 66%,
+    #3560e4 88%,
+    #4a7bff 100%
   );
-  --gradient-sheet-pending:
-    radial-gradient(
-      ellipse 68% 48% at 50% 45%,
-      #090509 0%,
-      rgba(11, 7, 11, 0.95) 26%,
-      rgba(20, 12, 20, 0.66) 50%,
-      rgba(26, 16, 24, 0.16) 72%,
-      rgba(26, 16, 24, 0) 90%
-    ),
-    linear-gradient(
-      176deg,
-      #766a7d 0%,
-      #6a6070 26%,
-      #8d6c75 56%,
-      #be7770 82%,
-      #d48378 100%
-    );
+  /* + Income and Оплата ALWAYS use circular eucalyptus-to-deep-navy Veri velvet */
+  --gradient-sheet-income: radial-gradient(
+    ellipse 78% 60% at 50% 48%,
+    #050c14 0%,
+    #091720 26%,
+    #132e2e 50%,
+    #2c5749 74%,
+    #45745f 90%,
+    #588871 100%
+  );
+  --gradient-sheet-pending: var(--gradient-sheet-income);
   --gradient-breathe-income: radial-gradient(
     circle at 50% 38%,
     rgba(138, 185, 158, 0.28) 0%,
-    rgba(138, 185, 158, 0) 68%
+    rgba(125, 169, 145, 0.14) 40%,
+    rgba(5, 12, 20, 0) 70%
   );
-  --gradient-breathe-pending: radial-gradient(
-    circle at 55% 60%,
-    rgba(212, 131, 120, 0.26) 0%,
-    rgba(106, 96, 112, 0.16) 44%,
-    rgba(11, 7, 11, 0) 72%
-  );
+  --gradient-breathe-pending: var(--gradient-breathe-income);
   --gradient-pulse-confirm: radial-gradient(
     circle at 50% 54%,
     rgba(239, 236, 228, 0.44) 0%,
@@ -165,39 +204,75 @@
       ellipse 78% 72% at 50% 34%,
       rgba(229, 177, 213, 0.56) 0%,
       rgba(190, 78, 146, 0.72) 26%,
-      rgba(128, 34, 90, 0.52) 50%,
-      rgba(44, 9, 30, 0.22) 72%,
+      rgba(126, 35, 88, 0.52) 50%,
+      rgba(30, 5, 20, 0.22) 72%,
       rgba(0, 0, 0, 0) 92%
     ),
     radial-gradient(
       ellipse 46% 52% at 12% 10%,
-      rgba(229, 177, 213, 0.36) 0%,
+      rgba(229, 177, 213, 0.34) 0%,
       rgba(0, 0, 0, 0) 76%
     ),
     radial-gradient(
       ellipse 46% 52% at 88% 10%,
-      rgba(217, 142, 193, 0.36) 0%,
+      rgba(217, 142, 193, 0.34) 0%,
       rgba(0, 0, 0, 0) 76%
     );
-  --gradient-history-top-aura:
+  --gradient-sheet-waiting-top:
     radial-gradient(
-      ellipse 56% 74% at 54% 0%,
-      rgba(230, 215, 168, 0.3) 0%,
-      rgba(138, 185, 158, 0.2) 34%,
-      rgba(44, 64, 52, 0.06) 62%,
+      ellipse 80% 74% at 50% 30%,
+      rgba(74, 123, 255, 0.58) 0%,
+      rgba(26, 58, 156, 0.64) 34%,
+      rgba(11, 20, 51, 0.34) 64%,
       rgba(0, 0, 0, 0) 92%
     ),
     radial-gradient(
-      ellipse 44% 58% at 32% 4%,
-      rgba(138, 185, 158, 0.24) 0%,
-      rgba(0, 0, 0, 0) 76%
+      ellipse 46% 52% at 16% 8%,
+      rgba(74, 123, 255, 0.34) 0%,
+      rgba(0, 0, 0, 0) 74%
+    ),
+    radial-gradient(
+      ellipse 46% 52% at 84% 12%,
+      rgba(56, 98, 224, 0.32) 0%,
+      rgba(0, 0, 0, 0) 74%
     );
-  --gradient-top-month-glow: radial-gradient(
-    ellipse 86% 76% at 50% 0%,
-    rgba(230, 215, 168, 0.4) 0%,
-    rgba(230, 215, 168, 0.16) 44%,
-    rgba(0, 0, 0, 0) 86%
-  );
+  /* History top aura: Veri Spikes warm terracotta/orange + indigo/blue blend */
+  --gradient-history-top-aura:
+    radial-gradient(
+      ellipse 56% 74% at 28% 4%,
+      rgba(212, 112, 62, 0.44) 0%,
+      rgba(164, 76, 40, 0.22) 38%,
+      rgba(0, 0, 0, 0) 78%
+    ),
+    radial-gradient(
+      ellipse 56% 72% at 74% 8%,
+      rgba(74, 94, 214, 0.42) 0%,
+      rgba(38, 52, 146, 0.2) 40%,
+      rgba(0, 0, 0, 0) 80%
+    );
+  /* Clients top aura: deep ocean teal-graphite (#7DA8A8 -> #2B525A -> #0C181C) */
+  --gradient-clients-top-aura:
+    radial-gradient(
+      ellipse 84% 76% at 50% 0%,
+      rgba(125, 168, 168, 0.48) 0%,
+      rgba(43, 82, 90, 0.44) 36%,
+      rgba(12, 24, 28, 0.22) 68%,
+      rgba(0, 0, 0, 0) 94%
+    );
+  /* Calendar top aura: soft champagne-violet */
+  --gradient-top-month-glow:
+    radial-gradient(
+      ellipse 64% 72% at 32% 0%,
+      rgba(230, 212, 168, 0.36) 0%,
+      rgba(230, 212, 168, 0.12) 44%,
+      rgba(0, 0, 0, 0) 84%
+    ),
+    radial-gradient(
+      ellipse 64% 72% at 70% 0%,
+      rgba(154, 128, 198, 0.34) 0%,
+      rgba(104, 84, 148, 0.14) 44%,
+      rgba(0, 0, 0, 0) 86%
+    );
   --gradient-sheet-settings-top: radial-gradient(
     ellipse 90% 100% at 50% 0%,
     rgba(134, 124, 162, 0.38) 0%,
@@ -212,8 +287,8 @@
   );
   --gradient-desktop-detail-aura: radial-gradient(
     ellipse 90% 60% at 50% 0%,
-    rgba(138, 185, 158, 0.18) 0%,
-    rgba(134, 124, 162, 0.08) 46%,
+    rgba(212, 112, 62, 0.16) 0%,
+    rgba(74, 94, 214, 0.12) 46%,
     rgba(0, 0, 0, 0) 92%
   );
   --gradient-card-spotlight: radial-gradient(
@@ -242,8 +317,8 @@
   );
   --gradient-ripple-waiting: radial-gradient(
     circle,
-    rgba(255, 244, 234, 0.36) 0%,
-    rgba(212, 131, 120, 0.18) 48%,
+    rgba(220, 234, 255, 0.38) 0%,
+    rgba(74, 123, 255, 0.22) 48%,
     transparent 74%
   );
   --gradient-ripple-pin: radial-gradient(
@@ -284,21 +359,17 @@
   --glow-hero-text: 0 0 24px rgba(255, 255, 255, 0.44), 0 0 48px rgba(255, 255, 255, 0.18);
   --glow-hero-dots: drop-shadow(0 0 7px rgba(255, 255, 255, 0.74)) drop-shadow(0 0 22px rgba(255, 248, 228, 0.48));
   --glow-hero-dots-focused: drop-shadow(0 0 10px rgba(255, 255, 255, 0.88)) drop-shadow(0 0 26px rgba(255, 248, 228, 0.62));
-  --glow-cta: 0 0 28px rgba(138, 185, 158, 0.3);
   --glow-month-active: 0 0 22px rgba(230, 215, 168, 0.26);
   --glow-month-dot: 0 0 8px rgba(230, 215, 168, 0.85);
   --month-active-bg: #efe0b9;
   --month-active-ink: #0a0a0b;
   --month-dot-color: #e6d7a8;
-  --velvet-received-cta-bg: #e7efe1;
-  --velvet-received-cta-hover: #f2f7ee;
-  --velvet-received-cta-ink: #0a0a0b;
   --velvet-chip-active-bg: #eaece3;
   --velvet-chip-active-ink: #0a0a0b;
   --velvet-seg-active-bg: #f3efe6;
   --velvet-seg-active-ink: #0a0a0b;
 
-  /* Top Aura Toast Island tokens (lightweight dense glass + free glow into transparent status bar) */
+  /* Top Aura Toast Island tokens */
   --toast-surface: rgba(12, 12, 15, 0.94);
   --toast-ink: #ffffff;
   --toast-undo-bg: #8ab99e;
@@ -323,26 +394,38 @@
   --ink-muted: #585864;
 
   /* Card surfaces & ink */
-  --expenses-bg: #c24388;
+  --expenses-bg: #7e2358;
   --expenses-ink-primary: #ffffff;
-  --expenses-ink-secondary: rgba(255, 255, 255, 0.92);
-  --expenses-ink-muted: rgba(255, 255, 255, 0.8);
+  --expenses-ink-secondary: rgba(255, 255, 255, 0.9);
+  --expenses-ink-muted: rgba(255, 255, 255, 0.78);
 
-  --waiting-bg: #6a6070;
+  --waiting-bg: #132568;
   --waiting-ink-primary: #ffffff;
-  --waiting-ink-secondary: rgba(255, 255, 255, 0.9);
-  --waiting-ink-muted: rgba(255, 255, 255, 0.74);
+  --waiting-ink-secondary: rgba(255, 255, 255, 0.92);
+  --waiting-ink-muted: rgba(255, 255, 255, 0.78);
 
-  /* Action & semantic tokens (Dusty Eucalyptus #8AB99E / #8FB8A0) */
+  /* Action & semantic tokens (100% solid opaque eucalyptus CTA, even when disabled!) */
   --cta-primary-bg: #8ab99e;
   --cta-primary-bg-hover: #9bc7ae;
   --cta-primary-ink: #0a0a0b;
+  --ui-accent-bg: var(--cta-primary-bg);
+  --ui-accent-ink: var(--cta-primary-ink);
+  --cta-disabled-bg: #294135;
+  --cta-disabled-ink: #9ab3a5;
+  --velvet-received-cta-bg: #a2d1b6;
+  --velvet-received-cta-hover: #b2dec5;
+  --velvet-received-cta-ink: #06140d;
+
+  /* Frosted glass secondary CTA */
+  --cta-glass-bg: rgba(24, 24, 30, 0.72);
+  --cta-glass-bg-hover: rgba(38, 38, 46, 0.82);
+  --cta-glass-ink: #ffffff;
 
   --receive-btn-bg: #8fb8a0;
   --receive-btn-bg-hover: #a0c7b0;
   --receive-btn-ink: #0a0a0b;
 
-  --accent-due: #fff0d8;
+  --accent-due: #ffdcb8;
   --accent-positive: #8ab99e;
   --accent-danger: #f08a84;
   --dock-active-ink: #ffffff;
@@ -350,62 +433,562 @@
   --focus-ring: #8ab99e;
 }
 
-/* Theme 1B: Aura Semantic Palette (Eucalyptus / Pastel Amber / Dusty Berry - zero neon yellow) */
-[data-theme='aura'][data-aura-palette='semantic'] {
+/* ==================== Palette 1B: Aura Classic (v0.9.6 Lilac + Peach return mode) ==================== */
+[data-theme='aura'][data-aura-palette='classic'] {
   --gradient-expenses: radial-gradient(
     ellipse 68% 92% at 50% 50%,
-    #1a0612 0%,
-    #44112f 32%,
-    #7e2358 58%,
-    #c06c9e 82%,
-    #d98cb8 100%
+    #26071a 0%,
+    #461231 22%,
+    #7e2358 44%,
+    #b64b8c 65%,
+    #d98ec1 84%,
+    #e5b1d5 100%
   );
-  --gradient-waiting:
-    linear-gradient(
-      180deg,
-      rgba(14, 10, 5, 0.36) 0%,
-      rgba(14, 10, 5, 0.24) 52%,
-      rgba(14, 10, 5, 0.26) 100%
-    ),
-    linear-gradient(142deg, #e8ca8c 0%, #9e7a56 50%, #d89668 100%);
-  --waiting-ink-muted: rgba(255, 252, 245, 0.86);
-  --gradient-sheet-income: radial-gradient(
-    ellipse 74% 52% at 50% 42%,
-    #050d08 0%,
-    #0d1e15 36%,
-    #2b5941 72%,
-    #8ab99e 100%
-  );
-  --gradient-sheet-pending:
+  --gradient-waiting: linear-gradient(135deg, #6a6070 0%, #8f6e76 48%, #d48378 100%);
+  --gradient-sheet-waiting-top:
     radial-gradient(
-      ellipse 95% 65% at 14% 0%,
-      rgba(230, 201, 138, 0.88) 0%,
-      rgba(14, 10, 5, 0) 68%
+      ellipse 80% 72% at 50% 30%,
+      rgba(212, 131, 120, 0.52) 0%,
+      rgba(134, 106, 122, 0.46) 38%,
+      rgba(44, 28, 34, 0.22) 68%,
+      rgba(0, 0, 0, 0) 92%
+    );
+  --gradient-history-top-aura:
+    radial-gradient(
+      ellipse 56% 74% at 54% 0%,
+      rgba(230, 215, 168, 0.3) 0%,
+      rgba(138, 185, 158, 0.2) 34%,
+      rgba(44, 64, 52, 0.06) 62%,
+      rgba(0, 0, 0, 0) 92%
     ),
     radial-gradient(
-      ellipse 95% 70% at 88% 100%,
-      rgba(214, 152, 104, 0.9) 0%,
-      rgba(14, 10, 5, 0) 70%
-    ),
-    linear-gradient(180deg, #0e0a05 0%, #0e0a05 100%);
-  --gradient-breathe-income: radial-gradient(
-    circle at 50% 38%,
-    rgba(138, 185, 158, 0.3) 0%,
-    rgba(138, 185, 158, 0) 68%
+      ellipse 44% 58% at 32% 4%,
+      rgba(138, 185, 158, 0.24) 0%,
+      rgba(0, 0, 0, 0) 76%
+    );
+  --gradient-clients-top-aura: radial-gradient(
+    ellipse 90% 100% at 50% 0%,
+    rgba(134, 124, 162, 0.38) 0%,
+    rgba(82, 75, 104, 0.18) 54%,
+    rgba(0, 0, 0, 0) 94%
   );
-  --gradient-breathe-pending: radial-gradient(
-    circle at 55% 60%,
-    rgba(230, 201, 138, 0.28) 0%,
-    rgba(214, 152, 104, 0.18) 44%,
-    rgba(14, 10, 5, 0) 72%
+  --gradient-top-month-glow: radial-gradient(
+    ellipse 86% 76% at 50% 0%,
+    rgba(230, 215, 168, 0.4) 0%,
+    rgba(230, 215, 168, 0.16) 44%,
+    rgba(0, 0, 0, 0) 86%
   );
-  --accent-pending-soft: #e8ca8c;
-  --waiting-bg: #9e7a56;
-  --velvet-pending-base-bg: #0e0a05;
+  --gradient-desktop-detail-aura: radial-gradient(
+    ellipse 90% 60% at 50% 0%,
+    rgba(138, 185, 158, 0.18) 0%,
+    rgba(134, 124, 162, 0.08) 46%,
+    rgba(0, 0, 0, 0) 92%
+  );
+  --gradient-ripple-waiting: radial-gradient(
+    circle,
+    rgba(255, 244, 234, 0.36) 0%,
+    rgba(212, 131, 120, 0.18) 48%,
+    transparent 74%
+  );
+  --waiting-bg: #6a6070;
+  --accent-pending-soft: #e5b9ac;
 }
 
-/* Theme 2: Warm Swiss Dark */
+/* ==================== Palette 1C: Aura Dark Mono Accent (Cards + Sheets + Hero Glow + Waves) ==================== */
+[data-theme='aura'][data-aura-palette='mono'][data-mono-accent='rose'] {
+  --gradient-expenses: radial-gradient(ellipse 72% 96% at 50% 52%, #240718 0%, #5a1840 44%, #b64b8c 80%, #e5b1d5 100%);
+  --gradient-waiting: radial-gradient(ellipse 78% 92% at 44% 56%, #170510 0%, #4b1536 44%, #9e3d78 82%, #df9fca 100%);
+  --gradient-sheet-expenses-top: radial-gradient(ellipse 80% 72% at 50% 30%, rgba(229, 177, 213, 0.56) 0%, rgba(182, 75, 140, 0.58) 38%, rgba(36, 7, 24, 0.24) 70%, rgba(0, 0, 0, 0) 94%);
+  --gradient-sheet-waiting-top: var(--gradient-sheet-expenses-top);
+  --gradient-history-top-aura: radial-gradient(ellipse 84% 74% at 50% 0%, rgba(229, 177, 213, 0.44) 0%, rgba(182, 75, 140, 0.24) 44%, rgba(0, 0, 0, 0) 88%);
+  --gradient-clients-top-aura: var(--gradient-history-top-aura);
+  --gradient-top-month-glow: var(--gradient-history-top-aura);
+  --gradient-sheet-settings-top: radial-gradient(ellipse 90% 100% at 50% 0%, rgba(223, 159, 202, 0.34) 0%, rgba(126, 35, 88, 0.16) 52%, rgba(0, 0, 0, 0) 94%);
+  --gradient-desktop-detail-aura: radial-gradient(ellipse 90% 60% at 50% 0%, rgba(223, 159, 202, 0.2) 0%, rgba(0, 0, 0, 0) 90%);
+  --gradient-dot-halo: radial-gradient(ellipse 56% 50% at 50% 50%, rgba(243, 207, 230, 0.26) 0%, rgba(223, 159, 202, 0.12) 38%, rgba(0, 0, 0, 0) 72%);
+  --gradient-hero-waves-glow: radial-gradient(ellipse 48% 46% at 50% 50%, rgba(243, 207, 230, 0.22) 0%, rgba(223, 159, 202, 0.12) 30%, rgba(182, 75, 140, 0.05) 56%, rgba(0, 0, 0, 0) 88%);
+  --glow-hero-dots: drop-shadow(0 0 8px rgba(243, 207, 230, 0.78)) drop-shadow(0 0 24px rgba(223, 159, 202, 0.56));
+  --glow-hero-dots-focused: drop-shadow(0 0 10px rgba(255, 230, 246, 0.9)) drop-shadow(0 0 28px rgba(223, 159, 202, 0.7));
+  --dot-glint-peak: #f4c6e3;
+  --wave-rgb-a: 229, 162, 205;
+  --wave-rgb-b: 182, 75, 140;
+  --wave-rgb-c: 243, 207, 230;
+  --wave-rgb-core: 255, 238, 249;
+  --wave-rgb-axis: 229, 162, 205;
+  --spark-primary: #e5b1d5;
+  --spark-secondary: #f4d6ea;
+  --accent-pending-soft: #e5b1d5;
+  --waiting-bg: #5a1840;
+  --tint-accent-soft: rgba(229, 177, 213, 0.16);
+  --tint-accent-soft-hover: rgba(229, 177, 213, 0.26);
+  --month-active-bg: #e5b1d5;
+  --month-active-ink: #190512;
+  --month-dot-color: #e5b1d5;
+  --ui-accent-bg: #e5b1d5;
+  --ui-accent-ink: #190512;
+  --glow-month-active: 0 0 22px rgba(229, 177, 213, 0.3);
+  --glow-month-dot: 0 0 8px rgba(229, 177, 213, 0.85);
+  --focus-ring: #e5b1d5;
+}
+
+[data-theme='aura'][data-aura-palette='mono'][data-mono-accent='green'] {
+  --gradient-expenses: radial-gradient(ellipse 72% 96% at 50% 52%, #050d0c 0%, #133128 42%, #396e57 80%, #8ab99e 100%);
+  --gradient-waiting: radial-gradient(ellipse 78% 92% at 44% 56%, #050c14 0%, #112a26 44%, #316450 82%, #7da991 100%);
+  --gradient-sheet-expenses-top: radial-gradient(ellipse 80% 72% at 50% 30%, rgba(138, 185, 158, 0.56) 0%, rgba(57, 110, 87, 0.54) 38%, rgba(5, 13, 12, 0.24) 70%, rgba(0, 0, 0, 0) 94%);
+  --gradient-sheet-waiting-top: var(--gradient-sheet-expenses-top);
+  --gradient-history-top-aura: radial-gradient(ellipse 84% 74% at 50% 0%, rgba(138, 185, 158, 0.44) 0%, rgba(57, 110, 87, 0.24) 44%, rgba(0, 0, 0, 0) 88%);
+  --gradient-clients-top-aura: var(--gradient-history-top-aura);
+  --gradient-top-month-glow: var(--gradient-history-top-aura);
+  --gradient-sheet-settings-top: radial-gradient(ellipse 90% 100% at 50% 0%, rgba(138, 185, 158, 0.34) 0%, rgba(45, 90, 70, 0.16) 52%, rgba(0, 0, 0, 0) 94%);
+  --gradient-desktop-detail-aura: radial-gradient(ellipse 90% 60% at 50% 0%, rgba(138, 185, 158, 0.2) 0%, rgba(0, 0, 0, 0) 90%);
+  --gradient-dot-halo: radial-gradient(ellipse 56% 50% at 50% 50%, rgba(190, 232, 208, 0.24) 0%, rgba(138, 185, 158, 0.12) 38%, rgba(0, 0, 0, 0) 72%);
+  --gradient-hero-waves-glow: radial-gradient(ellipse 48% 46% at 50% 50%, rgba(190, 232, 208, 0.22) 0%, rgba(138, 185, 158, 0.12) 30%, rgba(57, 110, 87, 0.05) 56%, rgba(0, 0, 0, 0) 88%);
+  --glow-hero-dots: drop-shadow(0 0 8px rgba(206, 240, 220, 0.78)) drop-shadow(0 0 24px rgba(138, 185, 158, 0.56));
+  --glow-hero-dots-focused: drop-shadow(0 0 10px rgba(226, 250, 236, 0.9)) drop-shadow(0 0 28px rgba(138, 185, 158, 0.7));
+  --dot-glint-peak: #b8e4ca;
+  --wave-rgb-a: 138, 185, 158;
+  --wave-rgb-b: 84, 150, 118;
+  --wave-rgb-c: 194, 230, 208;
+  --wave-rgb-core: 235, 252, 242;
+  --wave-rgb-axis: 138, 185, 158;
+  --spark-primary: #8ab99e;
+  --spark-secondary: #c2e6d0;
+  --accent-pending-soft: #9ed0b3;
+  --expenses-bg: #133128;
+  --waiting-bg: #112a26;
+  --month-active-bg: #8ab99e;
+  --month-active-ink: #0a0a0b;
+  --month-dot-color: #8ab99e;
+  --ui-accent-bg: #8ab99e;
+  --ui-accent-ink: #0a0a0b;
+  --glow-month-active: 0 0 22px rgba(138, 185, 158, 0.3);
+  --glow-month-dot: 0 0 8px rgba(138, 185, 158, 0.85);
+}
+
+[data-theme='aura'][data-aura-palette='mono'][data-mono-accent='cobalt'] {
+  --gradient-expenses: radial-gradient(ellipse 72% 96% at 50% 52%, #070e22 0%, #163078 44%, #3560e4 82%, #7ea4ff 100%);
+  --gradient-waiting: radial-gradient(ellipse 78% 92% at 44% 56%, #060914 0%, #122866 44%, #2d56cc 82%, #6890ff 100%);
+  --gradient-sheet-expenses-top: radial-gradient(ellipse 80% 72% at 50% 30%, rgba(126, 164, 255, 0.56) 0%, rgba(45, 86, 204, 0.58) 38%, rgba(7, 14, 34, 0.24) 70%, rgba(0, 0, 0, 0) 94%);
+  --gradient-sheet-waiting-top: var(--gradient-sheet-expenses-top);
+  --gradient-history-top-aura: radial-gradient(ellipse 84% 74% at 50% 0%, rgba(126, 164, 255, 0.44) 0%, rgba(45, 86, 204, 0.24) 44%, rgba(0, 0, 0, 0) 88%);
+  --gradient-clients-top-aura: var(--gradient-history-top-aura);
+  --gradient-top-month-glow: var(--gradient-history-top-aura);
+  --gradient-sheet-settings-top: radial-gradient(ellipse 90% 100% at 50% 0%, rgba(107, 147, 255, 0.36) 0%, rgba(29, 62, 153, 0.18) 52%, rgba(0, 0, 0, 0) 94%);
+  --gradient-desktop-detail-aura: radial-gradient(ellipse 90% 60% at 50% 0%, rgba(107, 147, 255, 0.22) 0%, rgba(0, 0, 0, 0) 90%);
+  --gradient-dot-halo: radial-gradient(ellipse 56% 50% at 50% 50%, rgba(178, 204, 255, 0.26) 0%, rgba(107, 147, 255, 0.13) 38%, rgba(0, 0, 0, 0) 72%);
+  --gradient-hero-waves-glow: radial-gradient(ellipse 48% 46% at 50% 50%, rgba(178, 204, 255, 0.24) 0%, rgba(107, 147, 255, 0.14) 30%, rgba(45, 86, 204, 0.06) 56%, rgba(0, 0, 0, 0) 88%);
+  --glow-hero-dots: drop-shadow(0 0 8px rgba(190, 212, 255, 0.8)) drop-shadow(0 0 24px rgba(107, 147, 255, 0.6));
+  --glow-hero-dots-focused: drop-shadow(0 0 10px rgba(214, 228, 255, 0.92)) drop-shadow(0 0 28px rgba(107, 147, 255, 0.72));
+  --dot-glint-peak: #b4cbff;
+  --wave-rgb-a: 122, 160, 255;
+  --wave-rgb-b: 59, 102, 232;
+  --wave-rgb-c: 189, 208, 255;
+  --wave-rgb-core: 232, 240, 255;
+  --wave-rgb-axis: 122, 160, 255;
+  --spark-primary: #8eb0ff;
+  --spark-secondary: #c4d6ff;
+  --accent-pending-soft: #9cb8ff;
+  --expenses-bg: #163078;
+  --waiting-bg: #122866;
+  --tint-accent-soft: rgba(126, 164, 255, 0.16);
+  --tint-accent-soft-hover: rgba(126, 164, 255, 0.26);
+  --month-active-bg: #8eb0ff;
+  --month-active-ink: #070e22;
+  --month-dot-color: #8eb0ff;
+  --ui-accent-bg: #7ea4ff;
+  --ui-accent-ink: #060d20;
+  --glow-month-active: 0 0 22px rgba(126, 164, 255, 0.3);
+  --glow-month-dot: 0 0 8px rgba(126, 164, 255, 0.85);
+  --focus-ring: #8eb0ff;
+}
+
+[data-theme='aura'][data-aura-palette='mono'][data-mono-accent='peach'] {
+  --gradient-expenses: radial-gradient(ellipse 72% 96% at 50% 52%, #1d0c07 0%, #592818 44%, #b55b3c 82%, #e8a88a 100%);
+  --gradient-waiting: radial-gradient(ellipse 78% 92% at 44% 56%, #140805 0%, #482116 44%, #9c4d35 82%, #e0987c 100%);
+  --gradient-sheet-expenses-top: radial-gradient(ellipse 80% 72% at 50% 30%, rgba(232, 168, 138, 0.56) 0%, rgba(181, 91, 60, 0.56) 38%, rgba(29, 12, 7, 0.24) 70%, rgba(0, 0, 0, 0) 94%);
+  --gradient-sheet-waiting-top: var(--gradient-sheet-expenses-top);
+  --gradient-history-top-aura: radial-gradient(ellipse 84% 74% at 50% 0%, rgba(232, 168, 138, 0.44) 0%, rgba(181, 91, 60, 0.24) 44%, rgba(0, 0, 0, 0) 88%);
+  --gradient-clients-top-aura: var(--gradient-history-top-aura);
+  --gradient-top-month-glow: var(--gradient-history-top-aura);
+  --gradient-sheet-settings-top: radial-gradient(ellipse 90% 100% at 50% 0%, rgba(232, 168, 138, 0.34) 0%, rgba(138, 66, 44, 0.16) 52%, rgba(0, 0, 0, 0) 94%);
+  --gradient-desktop-detail-aura: radial-gradient(ellipse 90% 60% at 50% 0%, rgba(232, 168, 138, 0.2) 0%, rgba(0, 0, 0, 0) 90%);
+  --gradient-dot-halo: radial-gradient(ellipse 56% 50% at 50% 50%, rgba(248, 206, 186, 0.26) 0%, rgba(232, 168, 138, 0.12) 38%, rgba(0, 0, 0, 0) 72%);
+  --gradient-hero-waves-glow: radial-gradient(ellipse 48% 46% at 50% 50%, rgba(248, 206, 186, 0.22) 0%, rgba(232, 168, 138, 0.12) 30%, rgba(181, 91, 60, 0.05) 56%, rgba(0, 0, 0, 0) 88%);
+  --glow-hero-dots: drop-shadow(0 0 8px rgba(250, 214, 196, 0.8)) drop-shadow(0 0 24px rgba(232, 168, 138, 0.56));
+  --glow-hero-dots-focused: drop-shadow(0 0 10px rgba(255, 228, 214, 0.9)) drop-shadow(0 0 28px rgba(232, 168, 138, 0.7));
+  --dot-glint-peak: #f5c6ad;
+  --wave-rgb-a: 232, 168, 138;
+  --wave-rgb-b: 194, 108, 74;
+  --wave-rgb-c: 248, 212, 192;
+  --wave-rgb-core: 255, 240, 230;
+  --wave-rgb-axis: 232, 168, 138;
+  --spark-primary: #e8a88a;
+  --spark-secondary: #f8d4c0;
+  --accent-pending-soft: #f0beaa;
+  --expenses-bg: #592818;
+  --waiting-bg: #482116;
+  --tint-accent-soft: rgba(232, 168, 138, 0.16);
+  --tint-accent-soft-hover: rgba(232, 168, 138, 0.26);
+  --month-active-bg: #e8a88a;
+  --month-active-ink: #1d0c07;
+  --month-dot-color: #e8a88a;
+  --ui-accent-bg: #e8a88a;
+  --ui-accent-ink: #1d0c07;
+  --glow-month-active: 0 0 22px rgba(232, 168, 138, 0.3);
+  --glow-month-dot: 0 0 8px rgba(232, 168, 138, 0.85);
+  --focus-ring: #e8a88a;
+}
+
+/* ==================== Theme 2: Светлая (White) ==================== */
+[data-theme='white'] {
+  --color-scheme-mode: light;
+  --bg-canvas: #f6f6f3;
+  --surface-card: #ffffff;
+  --surface-elevated: #ffffff;
+  --surface-dialog-desktop: #ffffff;
+  --surface-sheet-bg: #f6f6f3;
+  --surface-sheet-item: rgba(20, 20, 22, 0.055);
+  --surface-sheet-item-hover: rgba(20, 20, 22, 0.095);
+  --surface-auth-input: rgba(20, 20, 22, 0.06);
+  --surface-auth-input-hover: rgba(20, 20, 22, 0.095);
+  --surface-auth-input-focus: #ffffff;
+  --surface-control: rgba(20, 20, 22, 0.07);
+  --surface-control-hover: rgba(20, 20, 22, 0.12);
+  --surface-input: rgba(20, 20, 22, 0.06);
+  --surface-input-focus: #ffffff;
+  --surface-search-bg: rgba(20, 20, 22, 0.065);
+  --surface-card-idle: rgba(20, 20, 22, 0.048);
+  --surface-card-idle-hover: rgba(20, 20, 22, 0.085);
+  --surface-overlay-pill: rgba(20, 20, 22, 0.09);
+  --surface-overlay-pill-hover: rgba(20, 20, 22, 0.15);
+  --surface-handle: rgba(20, 20, 22, 0.22);
+  --surface-handle-aura: rgba(20, 20, 22, 0.24);
+  --surface-backdrop: rgba(20, 20, 24, 0.36);
+  --surface-pin-dot-idle: rgba(20, 20, 22, 0.18);
+  --surface-velvet-sheet: #ebf4ee;
+  --surface-velvet-input: rgba(255, 255, 255, 0.68);
+  --surface-velvet-input-hover: rgba(255, 255, 255, 0.84);
+  --surface-velvet-input-focus: #ffffff;
+  --surface-velvet-chip: rgba(255, 255, 255, 0.62);
+  --surface-velvet-chip-hover: rgba(255, 255, 255, 0.84);
+  --surface-velvet-seg: rgba(20, 20, 22, 0.08);
+  --surface-velvet-pill: rgba(255, 255, 255, 0.64);
+  --surface-velvet-pill-hover: rgba(255, 255, 255, 0.86);
+  --ink-on-velvet: #141416;
+  --ink-on-velvet-muted: rgba(20, 20, 22, 0.66);
+  --ink-on-velvet-subtle: rgba(20, 20, 22, 0.44);
+  --autofill-bg: #ecece8;
+  --autofill-focus-bg: #ffffff;
+  --autofill-velvet-bg: #eef5f0;
+  --autofill-velvet-focus-bg: #ffffff;
+  --selection-bg: rgba(45, 110, 82, 0.2);
+  --selection-ink: #141416;
+  --surface-row-hover: rgba(20, 20, 22, 0.055);
+  --pin-key-hover: rgba(20, 20, 22, 0.07);
+  --pin-key-active: rgba(45, 110, 82, 0.16);
+  --tint-accent-soft: rgba(45, 110, 82, 0.12);
+  --tint-accent-soft-hover: rgba(45, 110, 82, 0.2);
+  --tint-positive-soft: rgba(45, 110, 82, 0.12);
+  --glow-qr-frame: 0 12px 30px rgba(20, 20, 22, 0.12);
+  --glow-lang-dropdown: 0 16px 40px rgba(20, 20, 22, 0.14);
+  --glow-sheet: 0 -14px 40px rgba(20, 20, 22, 0.14), inset 0 2px 4px -1px rgba(255, 255, 255, 0.85);
+  --glow-dialog-desktop: 0 24px 64px rgba(20, 20, 22, 0.18), inset 0 2px 4px -1px rgba(255, 255, 255, 0.85);
+  --glow-dropdown-top: 0 18px 44px rgba(20, 20, 22, 0.14);
+  --glow-rim-card: inset 0 2px 4px -1px rgba(255, 255, 255, 0.78), 0 10px 24px -14px rgba(20, 20, 22, 0.1);
+  --glow-rim-cta: inset 0 2px 3px -1px rgba(255, 255, 255, 0.32), inset 0 -1.5px 3px -1px rgba(0, 0, 0, 0.12);
+  --glow-cta: 0 10px 24px rgba(45, 110, 82, 0.22);
+  --glow-cta-full: 0 10px 24px rgba(45, 110, 82, 0.22), inset 0 2px 3px -1px rgba(255, 255, 255, 0.32), inset 0 -1.5px 3px -1px rgba(0, 0, 0, 0.12);
+  --glow-cta-velvet: var(--glow-cta-full);
+  --spark-primary: #2d6e52;
+  --spark-secondary: #8ab99e;
+  --accent-pending-soft: #2e56b8;
+  --accent-negative-card: #b91c1c;
+  --scrollbar-thumb: rgba(20, 20, 22, 0.18);
+
+  /* Light theme adapted Waves */
+  --wave-rgb-a: 45, 114, 86;
+  --wave-rgb-b: 158, 78, 130;
+  --wave-rgb-c: 64, 110, 212;
+  --wave-rgb-core: 30, 86, 64;
+  --wave-rgb-axis: 58, 92, 78;
+  --wave-glow-mul: 0.7;
+
+  /* Dark DotMatrix glint on light paper */
+  --dot-glint-base: #141416;
+  --dot-glint-mid: #32323a;
+  --dot-glint-peak: #2d6e52;
+
+  /* Soft pastel circular Veri cards & sheets (WCAG AA contrast with #141416 ink) */
+  --gradient-expenses: radial-gradient(
+    ellipse 74% 96% at 50% 52%,
+    #f9ecf4 0%,
+    #f2d5e8 48%,
+    #e5b5d4 82%,
+    #d699c0 100%
+  );
+  --gradient-waiting: radial-gradient(
+    ellipse 78% 92% at 44% 56%,
+    #edf2ff 0%,
+    #d7e3ff 48%,
+    #b6ccf9 84%,
+    #97b7f5 100%
+  );
+  --gradient-sheet-income: radial-gradient(
+    ellipse 78% 58% at 50% 44%,
+    #f3f9f5 0%,
+    #e0f0e6 42%,
+    #c0decc 78%,
+    #9ec7b0 100%
+  );
+  --gradient-sheet-pending: var(--gradient-sheet-income);
+  --gradient-breathe-income: radial-gradient(
+    circle at 50% 38%,
+    rgba(138, 185, 158, 0.24) 0%,
+    rgba(246, 246, 243, 0) 68%
+  );
+  --gradient-breathe-pending: var(--gradient-breathe-income);
+  --gradient-pulse-confirm: radial-gradient(
+    circle at 50% 54%,
+    rgba(45, 110, 82, 0.24) 0%,
+    rgba(138, 185, 158, 0.14) 40%,
+    rgba(246, 246, 243, 0) 74%
+  );
+  --gradient-sheet-expenses-top: radial-gradient(
+    ellipse 86% 74% at 50% 0%,
+    rgba(229, 177, 213, 0.56) 0%,
+    rgba(218, 148, 194, 0.24) 48%,
+    rgba(246, 246, 243, 0) 92%
+  );
+  --gradient-sheet-waiting-top: radial-gradient(
+    ellipse 86% 74% at 50% 0%,
+    rgba(155, 188, 252, 0.56) 0%,
+    rgba(120, 160, 245, 0.22) 48%,
+    rgba(246, 246, 243, 0) 92%
+  );
+  --gradient-history-top-aura:
+    radial-gradient(ellipse 56% 74% at 28% 0%, rgba(240, 192, 162, 0.48) 0%, rgba(246, 246, 243, 0) 76%),
+    radial-gradient(ellipse 56% 72% at 74% 4%, rgba(176, 190, 248, 0.44) 0%, rgba(246, 246, 243, 0) 78%);
+  --gradient-clients-top-aura: radial-gradient(
+    ellipse 86% 74% at 50% 0%,
+    rgba(156, 202, 202, 0.48) 0%,
+    rgba(125, 168, 168, 0.18) 48%,
+    rgba(246, 246, 243, 0) 92%
+  );
+  --gradient-top-month-glow:
+    radial-gradient(ellipse 64% 72% at 32% 0%, rgba(235, 216, 172, 0.46) 0%, rgba(246, 246, 243, 0) 82%),
+    radial-gradient(ellipse 64% 72% at 70% 0%, rgba(206, 192, 238, 0.44) 0%, rgba(246, 246, 243, 0) 84%);
+  --gradient-sheet-settings-top: radial-gradient(
+    ellipse 90% 100% at 50% 0%,
+    rgba(186, 178, 212, 0.34) 0%,
+    rgba(246, 246, 243, 0) 92%
+  );
+  --gradient-desktop-sidebar-edge: linear-gradient(
+    to right,
+    rgba(20, 20, 22, 0.03) 0%,
+    rgba(20, 20, 22, 0.012) 72%,
+    rgba(246, 246, 243, 0) 100%
+  );
+  --gradient-desktop-detail-aura: radial-gradient(
+    ellipse 90% 60% at 50% 0%,
+    rgba(138, 185, 158, 0.18) 0%,
+    rgba(246, 246, 243, 0) 88%
+  );
+  --gradient-card-spotlight: radial-gradient(
+    240px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+    rgba(255, 255, 255, 0.46) 0%,
+    rgba(255, 255, 255, 0.14) 44%,
+    transparent 74%
+  );
+  --gradient-ripple-cta: radial-gradient(circle, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0.18) 46%, transparent 72%);
+  --gradient-ripple-receive: radial-gradient(circle, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.18) 46%, transparent 72%);
+  --gradient-ripple-expenses: radial-gradient(circle, rgba(255, 255, 255, 0.55) 0%, rgba(214, 153, 192, 0.2) 48%, transparent 74%);
+  --gradient-ripple-waiting: radial-gradient(circle, rgba(255, 255, 255, 0.55) 0%, rgba(151, 183, 245, 0.22) 48%, transparent 74%);
+  --gradient-ripple-pin: radial-gradient(circle, rgba(45, 110, 82, 0.34) 0%, rgba(138, 185, 158, 0.14) 48%, transparent 74%);
+  --gradient-ripple-ghost: radial-gradient(circle, rgba(20, 20, 22, 0.12) 0%, rgba(20, 20, 22, 0.04) 48%, transparent 74%);
+
+  --glow-pin-icon: none;
+  --glow-pin-dot: 0 0 8px rgba(45, 110, 82, 0.34);
+  --glow-pin-dot-error: 0 0 10px rgba(220, 38, 38, 0.38);
+  --glow-input-focus: inset 0 0 0 1.5px rgba(45, 110, 82, 0.32), 0 6px 18px rgba(20, 20, 22, 0.08);
+  --glow-input-inset-focus: inset 0 0 0 1.5px rgba(45, 110, 82, 0.36);
+  --glow-input-kb: inset 0 0 0 2px #2d6e52;
+  --gradient-dot-halo: radial-gradient(
+    ellipse 58% 52% at 50% 50%,
+    rgba(138, 185, 158, 0.24) 0%,
+    rgba(138, 185, 158, 0.08) 44%,
+    rgba(246, 246, 243, 0) 72%
+  );
+  --gradient-hero-waves-glow: radial-gradient(
+    ellipse 48% 46% at 50% 50%,
+    rgba(138, 185, 158, 0.18) 0%,
+    rgba(182, 198, 232, 0.08) 44%,
+    rgba(246, 246, 243, 0) 86%
+  );
+  --glow-hero-waves: var(--gradient-hero-waves-glow);
+  --glow-hero-text: none;
+  --glow-hero-dots: drop-shadow(0 2px 10px rgba(20, 20, 22, 0.1));
+  --glow-hero-dots-focused: drop-shadow(0 2px 14px rgba(45, 110, 82, 0.22));
+  --glow-month-active: 0 6px 18px rgba(20, 20, 22, 0.14);
+  --glow-month-dot: none;
+  --month-active-bg: #18181b;
+  --month-active-ink: #f6f6f3;
+  --month-dot-color: #2d6e52;
+  --velvet-chip-active-bg: #18181b;
+  --velvet-chip-active-ink: #f6f6f3;
+  --velvet-seg-active-bg: #18181b;
+  --velvet-seg-active-ink: #f6f6f3;
+
+  --toast-surface: rgba(255, 255, 255, 0.96);
+  --toast-ink: #141416;
+  --toast-undo-bg: #2d6e52;
+  --toast-undo-bg-hover: #245c44;
+  --toast-undo-ink: #ffffff;
+  --toast-icon-success: #2d6e52;
+  --toast-icon-warn: #c2410c;
+  --toast-icon-info: #9e3d78;
+  --glow-toast-success: 0 12px 32px rgba(20, 20, 22, 0.14), 0 0 0 1px rgba(45, 110, 82, 0.14);
+  --glow-toast-warn: 0 12px 32px rgba(20, 20, 22, 0.14), 0 0 0 1px rgba(194, 65, 12, 0.14);
+  --glow-toast-info: 0 12px 32px rgba(20, 20, 22, 0.14), 0 0 0 1px rgba(158, 61, 120, 0.14);
+
+  --telegram-surface: rgba(22, 116, 198, 0.1);
+  --telegram-surface-hover: rgba(22, 116, 198, 0.16);
+  --telegram-accent: #146db8;
+
+  --ink-primary: #141416;
+  --ink-secondary: #52525c;
+  --ink-tertiary: #6a6a74;
+  --ink-muted: #84848e;
+
+  --expenses-bg: #ebd0e2;
+  --expenses-ink-primary: #141416;
+  --expenses-ink-secondary: rgba(20, 20, 22, 0.78);
+  --expenses-ink-muted: rgba(20, 20, 22, 0.62);
+
+  --waiting-bg: #cfdefb;
+  --waiting-ink-primary: #141416;
+  --waiting-ink-secondary: rgba(20, 20, 22, 0.8);
+  --waiting-ink-muted: rgba(20, 20, 22, 0.64);
+
+  /* Opaque deep eucalyptus green CTA on White theme (WCAG AA 5.8:1 contrast!) */
+  --cta-primary-bg: #2d6e52;
+  --cta-primary-bg-hover: #245c44;
+  --cta-primary-ink: #ffffff;
+  --ui-accent-bg: var(--cta-primary-bg);
+  --ui-accent-ink: var(--cta-primary-ink);
+  --cta-disabled-bg: #c4d7cc;
+  --cta-disabled-ink: #4e675b;
+  --velvet-received-cta-bg: var(--cta-primary-bg);
+  --velvet-received-cta-hover: var(--cta-primary-bg-hover);
+  --velvet-received-cta-ink: var(--cta-primary-ink);
+
+  --cta-glass-bg: rgba(20, 20, 22, 0.085);
+  --cta-glass-bg-hover: rgba(20, 20, 22, 0.14);
+  --cta-glass-ink: #141416;
+
+  --receive-btn-bg: #18181b;
+  --receive-btn-bg-hover: #2b2b30;
+  --receive-btn-ink: #f6f6f3;
+
+  --accent-due: #b45309;
+  --accent-positive: #1f6f4c;
+  --accent-danger: #c82333;
+  --dock-active-ink: #141416;
+  --dock-idle-ink: #7d7d87;
+  --focus-ring: #2d6e52;
+}
+
+/* White + Classic palette */
+[data-theme='white'][data-aura-palette='classic'] {
+  --gradient-waiting: linear-gradient(135deg, #e5dce6 0%, #eddcd8 50%, #f3cfc6 100%);
+  --gradient-sheet-waiting-top: radial-gradient(ellipse 86% 74% at 50% 0%, rgba(235, 184, 174, 0.56) 0%, rgba(246, 246, 243, 0) 90%);
+  --waiting-bg: #eddcd8;
+}
+
+/* White + Mono Accents */
+[data-theme='white'][data-aura-palette='mono'][data-mono-accent='rose'] {
+  --gradient-expenses: radial-gradient(ellipse 74% 96% at 50% 52%, #faf0f6 0%, #f0d0e4 52%, #dca8c8 100%);
+  --gradient-waiting: radial-gradient(ellipse 78% 92% at 44% 56%, #f8eaf3 0%, #ebc4dc 54%, #d698be 100%);
+  --gradient-sheet-waiting-top: var(--gradient-sheet-expenses-top);
+  --gradient-history-top-aura: var(--gradient-sheet-expenses-top);
+  --gradient-clients-top-aura: var(--gradient-sheet-expenses-top);
+  --gradient-dot-halo: radial-gradient(ellipse 58% 52% at 50% 50%, rgba(214, 152, 190, 0.28) 0%, rgba(246, 246, 243, 0) 72%);
+  --gradient-hero-waves-glow: radial-gradient(ellipse 48% 46% at 50% 50%, rgba(214, 152, 190, 0.24) 0%, rgba(246, 246, 243, 0) 84%);
+  --wave-rgb-a: 176, 68, 134;
+  --wave-rgb-b: 212, 128, 180;
+  --wave-rgb-c: 142, 48, 106;
+  --wave-rgb-core: 132, 38, 96;
+  --wave-rgb-axis: 176, 68, 134;
+  --waiting-bg: #ebc4dc;
+  --ui-accent-bg: #9e3d78;
+  --ui-accent-ink: #ffffff;
+  --tint-accent-soft: rgba(158, 61, 120, 0.12);
+  --tint-accent-soft-hover: rgba(158, 61, 120, 0.2);
+}
+
+[data-theme='white'][data-aura-palette='mono'][data-mono-accent='green'] {
+  --gradient-expenses: radial-gradient(ellipse 74% 96% at 50% 52%, #eef7f1 0%, #d1e8da 52%, #a8cfb8 100%);
+  --gradient-waiting: radial-gradient(ellipse 78% 92% at 44% 56%, #ebf5ef 0%, #c8e3d2 54%, #9dc7af 100%);
+  --gradient-sheet-expenses-top: radial-gradient(ellipse 86% 74% at 50% 0%, rgba(157, 199, 175, 0.56) 0%, rgba(246, 246, 243, 0) 90%);
+  --gradient-sheet-waiting-top: var(--gradient-sheet-expenses-top);
+  --gradient-history-top-aura: var(--gradient-sheet-expenses-top);
+  --gradient-clients-top-aura: var(--gradient-sheet-expenses-top);
+  --wave-rgb-a: 45, 110, 82;
+  --wave-rgb-b: 98, 158, 126;
+  --wave-rgb-c: 34, 88, 64;
+  --wave-rgb-core: 28, 78, 56;
+  --wave-rgb-axis: 45, 110, 82;
+  --expenses-bg: #d1e8da;
+  --waiting-bg: #c8e3d2;
+  --ui-accent-bg: #2d6e52;
+  --ui-accent-ink: #ffffff;
+}
+
+[data-theme='white'][data-aura-palette='mono'][data-mono-accent='cobalt'] {
+  --gradient-expenses: radial-gradient(ellipse 74% 96% at 50% 52%, #eef3ff 0%, #d1e0ff 52%, #a5c0f8 100%);
+  --gradient-waiting: radial-gradient(ellipse 78% 92% at 44% 56%, #e8efff 0%, #c4d7fc 54%, #98b7f5 100%);
+  --gradient-sheet-expenses-top: var(--gradient-sheet-waiting-top);
+  --gradient-history-top-aura: var(--gradient-sheet-waiting-top);
+  --gradient-clients-top-aura: var(--gradient-sheet-waiting-top);
+  --gradient-dot-halo: radial-gradient(ellipse 58% 52% at 50% 50%, rgba(120, 160, 245, 0.28) 0%, rgba(246, 246, 243, 0) 72%);
+  --gradient-hero-waves-glow: radial-gradient(ellipse 48% 46% at 50% 50%, rgba(120, 160, 245, 0.24) 0%, rgba(246, 246, 243, 0) 84%);
+  --wave-rgb-a: 48, 96, 214;
+  --wave-rgb-b: 98, 138, 236;
+  --wave-rgb-c: 34, 72, 174;
+  --wave-rgb-core: 26, 62, 160;
+  --wave-rgb-axis: 48, 96, 214;
+  --expenses-bg: #d1e0ff;
+  --waiting-bg: #c4d7fc;
+  --ui-accent-bg: #2a55c8;
+  --ui-accent-ink: #ffffff;
+  --tint-accent-soft: rgba(42, 85, 200, 0.12);
+  --tint-accent-soft-hover: rgba(42, 85, 200, 0.2);
+}
+
+[data-theme='white'][data-aura-palette='mono'][data-mono-accent='peach'] {
+  --gradient-expenses: radial-gradient(ellipse 74% 96% at 50% 52%, #fbf1ec 0%, #f3d7c8 52%, #e4b69e 100%);
+  --gradient-waiting: radial-gradient(ellipse 78% 92% at 44% 56%, #f9ede6 0%, #efd0be 54%, #deaa8f 100%);
+  --gradient-sheet-expenses-top: radial-gradient(ellipse 86% 74% at 50% 0%, rgba(228, 182, 158, 0.56) 0%, rgba(246, 246, 243, 0) 90%);
+  --gradient-sheet-waiting-top: var(--gradient-sheet-expenses-top);
+  --gradient-history-top-aura: var(--gradient-sheet-expenses-top);
+  --gradient-clients-top-aura: var(--gradient-sheet-expenses-top);
+  --gradient-dot-halo: radial-gradient(ellipse 58% 52% at 50% 50%, rgba(222, 170, 143, 0.28) 0%, rgba(246, 246, 243, 0) 72%);
+  --gradient-hero-waves-glow: radial-gradient(ellipse 48% 46% at 50% 50%, rgba(222, 170, 143, 0.24) 0%, rgba(246, 246, 243, 0) 84%);
+  --wave-rgb-a: 186, 94, 58;
+  --wave-rgb-b: 214, 134, 98;
+  --wave-rgb-c: 152, 72, 42;
+  --wave-rgb-core: 140, 62, 34;
+  --wave-rgb-axis: 186, 94, 58;
+  --expenses-bg: #f3d7c8;
+  --waiting-bg: #efd0be;
+  --ui-accent-bg: #b85634;
+  --ui-accent-ink: #ffffff;
+  --tint-accent-soft: rgba(184, 86, 52, 0.12);
+  --tint-accent-soft-hover: rgba(184, 86, 52, 0.2);
+}
+
+/* ==================== Theme 3: Warm Swiss Dark ==================== */
 [data-theme='swiss'] {
+  --color-scheme-mode: dark;
   --bg-canvas: #000000;
   --surface-card: #000000;
   --surface-elevated: #141416;
@@ -420,12 +1003,33 @@
   --surface-control-hover: rgba(239, 236, 228, 0.13);
   --surface-input: rgba(239, 236, 228, 0.07);
   --surface-input-focus: rgba(239, 236, 228, 0.16);
+  --surface-search-bg: rgba(239, 236, 228, 0.08);
+  --surface-card-idle: rgba(239, 236, 228, 0.06);
+  --surface-card-idle-hover: rgba(239, 236, 228, 0.1);
+  --surface-overlay-pill: rgba(239, 236, 228, 0.11);
+  --surface-overlay-pill-hover: rgba(239, 236, 228, 0.18);
+  --surface-handle: rgba(239, 236, 228, 0.24);
+  --surface-handle-aura: rgba(239, 236, 228, 0.28);
+  --surface-backdrop: rgba(0, 0, 0, 0.78);
+  --surface-pin-dot-idle: rgba(239, 236, 228, 0.18);
+  --surface-velvet-sheet: #000000;
+  --surface-velvet-input: rgba(239, 236, 228, 0.07);
+  --surface-velvet-input-hover: rgba(239, 236, 228, 0.11);
   --surface-velvet-input-focus: rgba(239, 236, 228, 0.16);
+  --surface-velvet-chip: rgba(239, 236, 228, 0.08);
+  --surface-velvet-chip-hover: rgba(239, 236, 228, 0.14);
+  --surface-velvet-seg: rgba(239, 236, 228, 0.08);
+  --surface-velvet-pill: rgba(239, 236, 228, 0.12);
+  --surface-velvet-pill-hover: rgba(239, 236, 228, 0.2);
+  --ink-on-velvet: #efece4;
+  --ink-on-velvet-muted: #b5b1a8;
+  --ink-on-velvet-subtle: #848078;
   --autofill-bg: #141416;
   --autofill-focus-bg: #1f1f22;
   --autofill-velvet-bg: #141416;
   --autofill-velvet-focus-bg: #1f1f22;
   --selection-bg: rgba(255, 85, 0, 0.28);
+  --selection-ink: #ffffff;
   --surface-row-hover: rgba(239, 236, 228, 0.065);
   --pin-key-hover: rgba(239, 236, 228, 0.08);
   --pin-key-active: rgba(255, 85, 0, 0.22);
@@ -434,10 +1038,26 @@
   --tint-positive-soft: rgba(22, 163, 74, 0.16);
   --glow-qr-frame: 0 12px 36px rgba(0, 0, 0, 0.72);
   --glow-lang-dropdown: 0 18px 46px rgba(0, 0, 0, 0.94);
+  --glow-sheet: 0 -20px 56px rgba(0, 0, 0, 0.94);
+  --glow-dialog-desktop: 0 32px 88px rgba(0, 0, 0, 0.94);
+  --glow-dropdown-top: 0 24px 56px rgba(0, 0, 0, 0.94);
+  --glow-rim-card: inset 0 2px 3px -1px rgba(239, 236, 228, 0.08);
+  --glow-rim-cta: inset 0 2px 3px -1px rgba(255, 255, 255, 0.22), inset 0 -1.5px 3px -1px rgba(0, 0, 0, 0.16);
+  --glow-cta: none;
+  --glow-cta-full: inset 0 2px 3px -1px rgba(255, 255, 255, 0.22), inset 0 -1.5px 3px -1px rgba(0, 0, 0, 0.16);
+  --glow-cta-velvet: var(--glow-cta-full);
   --spark-primary: #ff5500;
   --spark-secondary: #efece4;
   --accent-pending-soft: #efece4;
-  --velvet-pending-base-bg: #000000;
+  --accent-negative-card: #b91c1c;
+  --scrollbar-thumb: rgba(239, 236, 228, 0.18);
+
+  --wave-rgb-a: 255, 85, 0;
+  --wave-rgb-b: 239, 236, 228;
+  --wave-rgb-c: 239, 236, 228;
+  --wave-rgb-core: 255, 132, 60;
+  --wave-rgb-axis: 239, 236, 228;
+  --wave-glow-mul: 0.9;
 
   --gradient-expenses: none;
   --gradient-waiting: none;
@@ -447,7 +1067,9 @@
   --gradient-breathe-pending: none;
   --gradient-pulse-confirm: none;
   --gradient-sheet-expenses-top: none;
+  --gradient-sheet-waiting-top: none;
   --gradient-history-top-aura: none;
+  --gradient-clients-top-aura: none;
   --gradient-top-month-glow: none;
   --gradient-sheet-settings-top: none;
   --gradient-desktop-sidebar-edge: none;
@@ -505,7 +1127,6 @@
   --glow-hero-text: none;
   --glow-hero-dots: none;
   --glow-hero-dots-focused: none;
-  --glow-cta: none;
   --glow-month-active: none;
   --glow-month-dot: none;
   --month-active-bg: #efece4;
@@ -553,10 +1174,18 @@
   --waiting-ink-secondary: #c4c0b7;
   --waiting-ink-muted: #8a867e;
 
-  /* Swiss signal accents */
+  /* Swiss signal accents (100% opaque disabled state) */
   --cta-primary-bg: #ff5500;
   --cta-primary-bg-hover: #ff691f;
   --cta-primary-ink: #0a0a0b;
+  --ui-accent-bg: var(--cta-primary-bg);
+  --ui-accent-ink: var(--cta-primary-ink);
+  --cta-disabled-bg: #5c301c;
+  --cta-disabled-ink: #bfa79b;
+
+  --cta-glass-bg: rgba(28, 28, 32, 0.8);
+  --cta-glass-bg-hover: rgba(42, 42, 48, 0.9);
+  --cta-glass-ink: #efece4;
 
   --receive-btn-bg: #16a34a;
   --receive-btn-bg-hover: #1cb855;
@@ -594,7 +1223,7 @@ body {
   margin: 0;
   padding: 0;
   min-height: 100%;
-  color-scheme: dark;
+  color-scheme: var(--color-scheme-mode);
   background-color: var(--bg-canvas);
   color: var(--ink-primary);
   font-family: var(--font-sans);
@@ -608,7 +1237,7 @@ body {
 
 ::selection {
   background-color: var(--selection-bg);
-  color: #ffffff;
+  color: var(--selection-ink);
 }
 
 html::-webkit-scrollbar,
@@ -667,14 +1296,14 @@ textarea:autofill:focus {
 .text-input.is-velvet-input:-webkit-autofill,
 .text-input.is-velvet-input:-webkit-autofill:hover,
 .text-input.is-velvet-input:autofill {
-  -webkit-text-fill-color: #ffffff;
+  -webkit-text-fill-color: var(--ink-on-velvet);
   -webkit-box-shadow: 0 0 0 1000px var(--autofill-velvet-bg) inset;
   box-shadow: 0 0 0 1000px var(--autofill-velvet-bg) inset;
 }
 
 .text-input.is-velvet-input:-webkit-autofill:focus,
 .text-input.is-velvet-input:autofill:focus {
-  -webkit-text-fill-color: #ffffff;
+  -webkit-text-fill-color: var(--ink-on-velvet);
   -webkit-box-shadow: 0 0 0 1000px var(--autofill-velvet-focus-bg) inset;
   box-shadow: 0 0 0 1000px var(--autofill-velvet-focus-bg) inset;
 }
@@ -1053,7 +1682,7 @@ number-flow-react {
 .top-dropdown-backdrop {
   position: fixed;
   inset: 0;
-  background-color: rgba(0, 0, 0, 0.72);
+  background-color: var(--surface-backdrop);
 }
 
 .top-dropdown-panel {
@@ -1061,11 +1690,11 @@ number-flow-react {
   z-index: 1;
   width: 100%;
   max-width: 430px;
-  background-color: #000000;
+  background-color: var(--surface-sheet-bg);
   background-image: var(--gradient-top-month-glow);
   border-bottom-left-radius: var(--radius-sheet);
   border-bottom-right-radius: var(--radius-sheet);
-  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.94);
+  box-shadow: var(--glow-dropdown-top);
   transform-origin: top center;
   padding: calc(var(--safe-top) + 14px) 20px 24px;
   overflow: hidden;
@@ -1165,7 +1794,7 @@ number-flow-react {
   top: 0;
   width: 44px;
   height: 44px;
-  background-color: rgba(255, 255, 255, 0.08);
+  background-color: var(--surface-control);
 }
 
 .month-grid-4x3 {
@@ -1180,7 +1809,7 @@ number-flow-react {
   padding: 7px 6px 6px;
   border-radius: var(--radius-pill);
   background-color: transparent;
-  color: rgba(255, 255, 255, 0.88);
+  color: var(--ink-primary);
   font-size: 15px;
   font-weight: 400;
   display: flex;
@@ -1197,7 +1826,7 @@ number-flow-react {
 
 @media (hover: hover) and (pointer: fine) {
   .month-grid-cell:hover:not(.is-selected) {
-    background-color: rgba(255, 255, 255, 0.08);
+    background-color: var(--surface-control);
     color: var(--ink-primary);
   }
 }
@@ -1255,7 +1884,7 @@ number-flow-react {
   min-height: 44px;
   padding: 0 18px;
   border-radius: var(--radius-pill);
-  background-color: rgba(255, 255, 255, 0.08);
+  background-color: var(--surface-control);
   color: var(--ink-primary);
   font-size: 13.5px;
   font-weight: 500;
@@ -1269,7 +1898,7 @@ number-flow-react {
 
 @media (hover: hover) and (pointer: fine) {
   .month-today-btn:hover {
-    background-color: rgba(255, 255, 255, 0.14);
+    background-color: var(--surface-control-hover);
   }
 }
 
@@ -1387,7 +2016,7 @@ number-flow-react {
 }
 
 .dot-matrix-caret {
-  fill: #ffffff;
+  fill: currentColor;
   opacity: 0.92;
   animation: dotCaretBlink 1.05s ease-in-out infinite;
 }
@@ -1433,12 +2062,13 @@ number-flow-react {
 }
 
 .hero-pending-value {
-  color: rgba(255, 255, 255, 0.86);
+  color: var(--ink-primary);
   font-weight: 500;
+  opacity: 0.88;
 }
 
 [data-theme='swiss'] .hero-pending-value {
-  color: var(--ink-primary);
+  opacity: 1;
 }
 
 .hero-waves-band {
@@ -1516,23 +2146,24 @@ number-flow-react {
   overflow: hidden;
 }
 
-/* Card 1: EXPENSES (Inverse radial Veri gradient #1A0512 -> #C24388 -> #DF9FCA) */
+/* Card 1: Compact EXPENSES (~98-108px, Bounded 700 title + Manrope Light 300 single-row amounts) */
 .expenses-card {
   position: relative;
   overflow: hidden;
   isolation: isolate;
   width: 100%;
-  min-height: 154px;
+  min-height: 98px;
   text-align: left;
   background-color: var(--expenses-bg);
   background-image: var(--gradient-expenses);
   border-radius: var(--radius-card);
-  padding: 18px 22px 18px;
+  box-shadow: var(--glow-rim-card);
+  padding: 18px 22px;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   justify-content: space-between;
-  gap: 22px;
+  gap: 10px;
   transition:
     transform var(--dur-press) var(--ease-out),
     filter var(--dur-ui) var(--ease-out);
@@ -1549,13 +2180,64 @@ number-flow-react {
   transform: scale(0.985);
 }
 
-.expenses-top {
+.expenses-compact-top {
   position: relative;
   z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
+}
+
+.expenses-compact-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(19px, 5.2vw, 22px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.12;
+  color: var(--expenses-ink-primary);
+}
+
+.expenses-compact-row {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.expenses-net-line {
+  min-width: 0;
+  font-family: var(--font-sans);
+  font-size: 14.5px;
+  font-weight: 300;
+  line-height: 1.18;
+  color: var(--expenses-ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.expenses-net-prefix {
+  opacity: 0.86;
+}
+
+.expenses-net-line.is-negative {
+  color: var(--accent-negative-card);
+  font-weight: 500;
+}
+
+.expenses-sum-line {
+  font-family: var(--font-sans);
+  font-size: clamp(19px, 5.2vw, 22px);
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  line-height: 1.08;
+  color: var(--expenses-ink-primary);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .card-title-label {
@@ -1568,87 +2250,7 @@ number-flow-react {
   white-space: nowrap;
 }
 
-.expenses-card .card-title-label {
-  color: var(--expenses-ink-primary);
-}
-
-.expenses-bottom {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: auto auto;
-  column-gap: var(--space-3);
-  row-gap: 4px;
-  align-items: baseline;
-}
-
-.expenses-total {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: clamp(20px, 5.8vw, 25px);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.08;
-  color: var(--expenses-ink-primary);
-  white-space: nowrap;
-}
-
-.expenses-after-label {
-  justify-self: end;
-  text-align: right;
-  font-size: 12.5px;
-  font-weight: 300;
-  line-height: 1.15;
-  color: var(--expenses-ink-secondary);
-  white-space: nowrap;
-}
-
-.expenses-next-subtitle {
-  min-width: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 300;
-  line-height: 1.15;
-  color: var(--expenses-ink-muted);
-}
-
-.expenses-next-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.expenses-next-date {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
-.expenses-after-value {
-  justify-self: end;
-  text-align: right;
-  font-family: var(--font-display);
-  font-size: clamp(19px, 5.4vw, 24px);
-  font-weight: 700;
-  color: var(--expenses-ink-primary);
-  letter-spacing: -0.02em;
-  line-height: 1.04;
-  white-space: nowrap;
-}
-
-.expenses-after-value.is-negative {
-  color: #ffd0cc;
-}
-
-[data-theme='swiss'] .expenses-after-value.is-negative {
-  color: #b91c1c;
-}
-
-/* Card 2: Cross-month scrollable WAITING FOR PAYMENT (Diagonal #6A6070 -> #D48378, smooth scroll mask) */
+/* Card 2: Cross-month scrollable WAITING FOR PAYMENT (Variant A: 22-24px padding + expand chevron to WaitingSheet) */
 .waiting-card {
   position: relative;
   overflow: hidden;
@@ -1657,21 +2259,65 @@ number-flow-react {
   background-color: var(--waiting-bg);
   background-image: var(--gradient-waiting);
   border-radius: var(--radius-card);
-  padding: 18px 22px 16px;
+  box-shadow: var(--glow-rim-card);
+  padding: 22px 24px 20px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   min-height: 176px;
 }
 
 .waiting-header {
   position: relative;
   z-index: 1;
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
   padding: 0;
+  text-align: left;
+}
+
+.waiting-header-btn {
+  min-height: 32px;
+  border-radius: 14px;
+  transition: opacity var(--dur-ui) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .waiting-header-btn:hover {
+    opacity: 0.9;
+  }
+}
+
+.waiting-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.waiting-expand-pill {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-pill);
+  background-color: var(--surface-overlay-pill);
+  color: var(--waiting-ink-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition:
+    background-color var(--dur-ui) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .waiting-header-btn:hover .waiting-expand-pill {
+    background-color: var(--surface-overlay-pill-hover);
+    transform: translateX(1px);
+  }
 }
 
 .waiting-header .card-title-label {
@@ -1709,10 +2355,10 @@ number-flow-react {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin-inline: -22px;
+  margin-inline: -24px;
   margin-top: -6px;
   margin-bottom: -6px;
-  padding: 12px 22px 18px;
+  padding: 12px 24px 18px;
   max-height: 192px;
   overflow-x: hidden;
   overflow-y: auto;
@@ -1830,6 +2476,7 @@ number-flow-react {
   border-radius: var(--radius-pill);
   background-color: var(--receive-btn-bg);
   color: var(--receive-btn-ink);
+  box-shadow: var(--glow-rim-cta);
   font-size: 14px;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -1905,6 +2552,10 @@ number-flow-react {
   z-index: 0;
 }
 
+.history-top-aura.is-clients-aura {
+  background-image: var(--gradient-clients-top-aura);
+}
+
 .history-section {
   background-color: transparent;
   padding: 4px 0 0;
@@ -1944,19 +2595,11 @@ number-flow-react {
   gap: 7px;
   font-size: 14px;
   font-weight: 300;
-  color: rgba(255, 255, 255, 0.68);
-}
-
-[data-theme='swiss'] .history-hero-subtitle {
   color: var(--ink-secondary);
 }
 
 .history-hero-sum {
   font-weight: 400;
-  color: rgba(255, 255, 255, 0.84);
-}
-
-[data-theme='swiss'] .history-hero-sum {
   color: var(--ink-primary);
 }
 
@@ -1968,7 +2611,7 @@ number-flow-react {
   min-height: 46px;
   padding: 0 16px;
   border-radius: var(--radius-pill);
-  background-color: rgba(255, 255, 255, 0.08);
+  background-color: var(--surface-search-bg);
   transition:
     background-color var(--dur-ui) var(--ease-out),
     box-shadow var(--dur-ui) var(--ease-out);
@@ -2020,7 +2663,7 @@ number-flow-react {
   width: 28px;
   height: 28px;
   border-radius: var(--radius-pill);
-  background-color: rgba(255, 255, 255, 0.12);
+  background-color: var(--surface-control-hover);
   color: var(--ink-primary);
   display: inline-flex;
   align-items: center;
@@ -2041,7 +2684,7 @@ number-flow-react {
 
 @media (hover: hover) and (pointer: fine) {
   .history-search-clear:hover {
-    background-color: rgba(255, 255, 255, 0.2);
+    background-color: var(--surface-overlay-pill-hover);
   }
 }
 
@@ -2204,7 +2847,7 @@ number-flow-react {
   border-radius: var(--radius-pill);
   background-color: var(--cta-primary-bg);
   color: var(--cta-primary-ink);
-  box-shadow: var(--glow-cta);
+  box-shadow: var(--glow-cta-full);
   font-size: 16px;
   font-weight: 600;
   letter-spacing: -0.015em;
@@ -2212,12 +2855,12 @@ number-flow-react {
   align-items: center;
   justify-content: center;
   gap: 8px;
+  opacity: 1;
   transition:
     background-color 240ms var(--ease-out),
     color 240ms var(--ease-out),
     transform var(--dur-press) var(--ease-out),
-    box-shadow var(--dur-ui) var(--ease-out),
-    opacity var(--dur-ui) var(--ease-out);
+    box-shadow var(--dur-ui) var(--ease-out);
 }
 
 .dock-cta-label-inner {
@@ -2227,31 +2870,33 @@ number-flow-react {
   gap: 8px;
 }
 
-.dock-add-btn.is-velvet-received-cta {
+.dock-add-btn.is-velvet-received-cta,
+.dock-add-btn.is-velvet-pending-cta {
   background-color: var(--velvet-received-cta-bg);
   color: var(--velvet-received-cta-ink);
+  box-shadow: var(--glow-cta-velvet);
 }
 
-.dock-add-btn.is-velvet-pending-cta {
-  background-color: var(--cta-primary-bg);
-  color: var(--cta-primary-ink);
-}
-
-.dock-add-btn.is-expenses-add {
-  background-color: rgba(255, 255, 255, 0.12);
-  color: var(--ink-primary);
-  box-shadow: none;
+.dock-add-btn.is-expenses-add,
+.dock-add-btn.is-waiting-add {
+  background-color: var(--cta-glass-bg);
+  color: var(--cta-glass-ink);
+  box-shadow: var(--glow-rim-card);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .dock-add-btn:hover:not(:disabled) {
     background-color: var(--cta-primary-bg-hover);
   }
-  .dock-add-btn.is-velvet-received-cta:hover:not(:disabled) {
+  .dock-add-btn.is-velvet-received-cta:hover:not(:disabled),
+  .dock-add-btn.is-velvet-pending-cta:hover:not(:disabled) {
     background-color: var(--velvet-received-cta-hover);
   }
-  .dock-add-btn.is-expenses-add:hover:not(:disabled) {
-    background-color: rgba(255, 255, 255, 0.18);
+  .dock-add-btn.is-expenses-add:hover:not(:disabled),
+  .dock-add-btn.is-waiting-add:hover:not(:disabled) {
+    background-color: var(--cta-glass-bg-hover);
   }
 }
 
@@ -2259,8 +2904,12 @@ number-flow-react {
   transform: scale(0.97);
 }
 
+/* 100% opaque muted eucalyptus CTA even when disabled/0 so scrolled content never bleeds through */
 .dock-add-btn:disabled {
-  opacity: 0.62;
+  opacity: 1;
+  background-color: var(--cta-disabled-bg);
+  color: var(--cta-disabled-ink);
+  box-shadow: var(--glow-rim-cta);
   cursor: not-allowed;
 }
 
@@ -2340,16 +2989,16 @@ number-flow-react {
 }
 
 .persistent-bottom-nav.is-velvet-light .bare-tab-btn {
-  color: rgba(10, 12, 11, 0.54);
+  color: rgba(255, 255, 255, 0.68);
 }
 
 .persistent-bottom-nav.is-velvet-light .bare-tab-btn.is-active {
-  color: #0a0a0b;
+  color: #ffffff;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .persistent-bottom-nav.is-velvet-light .bare-tab-btn:hover {
-    color: #0a0a0b;
+    color: #ffffff;
   }
 }
 
@@ -2506,7 +3155,7 @@ number-flow-react {
 .vaul-overlay {
   position: fixed;
   inset: 0;
-  background-color: rgba(0, 0, 0, 0.78);
+  background-color: var(--surface-backdrop);
   z-index: var(--z-vaul-overlay);
 }
 
@@ -2529,7 +3178,7 @@ number-flow-react {
   color: var(--ink-primary);
   border-top-left-radius: var(--radius-sheet);
   border-top-right-radius: var(--radius-sheet);
-  box-shadow: 0 -20px 56px rgba(0, 0, 0, 0.94);
+  box-shadow: var(--glow-sheet);
   display: flex;
   flex-direction: column;
   overflow: clip;
@@ -2595,13 +3244,13 @@ number-flow-react {
   width: 40px;
   height: 4px;
   border-radius: var(--radius-pill);
-  background-color: rgba(255, 255, 255, 0.24);
+  background-color: var(--surface-handle);
   margin: 12px auto 4px;
   flex-shrink: 0;
 }
 
 .vaul-handle-bar.is-on-aura {
-  background-color: rgba(255, 255, 255, 0.34);
+  background-color: var(--surface-handle-aura);
 }
 
 .sheet-header-fixed {
@@ -2766,19 +3415,15 @@ number-flow-react {
   flex-shrink: 0;
 }
 
-/* Unified Velvet Action Sheet (+ Income & PartialPay) */
+/* Unified Velvet Action Sheet (+ Income & PartialPay: always circular green Veri velvet) */
 .vaul-content.is-velvet-sheet {
   position: fixed;
-  background-color: #08110c;
+  background-color: var(--surface-velvet-sheet);
+  color: var(--ink-on-velvet);
   isolation: isolate;
 }
 
-.vaul-content.is-velvet-sheet.is-mode-pending {
-  background-color: var(--velvet-pending-base-bg);
-}
-
-[data-theme='swiss'] .vaul-content.is-velvet-sheet,
-[data-theme='swiss'] .vaul-content.is-velvet-sheet.is-mode-pending {
+[data-theme='swiss'] .vaul-content.is-velvet-sheet {
   background-color: #000000;
 }
 
@@ -2891,30 +3536,31 @@ number-flow-react {
 }
 
 .sheet-close-btn.is-velvet-close {
-  background-color: rgba(255, 255, 255, 0.14);
-  color: rgba(255, 255, 255, 0.9);
+  background-color: var(--surface-velvet-pill);
+  color: var(--ink-on-velvet);
+  opacity: 1;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .sheet-close-btn.is-velvet-close:hover {
-    background-color: rgba(255, 255, 255, 0.22);
-    color: #ffffff;
+    background-color: var(--surface-velvet-pill-hover);
+    color: var(--ink-on-velvet);
   }
 }
 
 .segmented-row.is-velvet-segment {
-  background-color: rgba(12, 16, 14, 0.28);
+  background-color: var(--surface-velvet-seg);
   padding: 4px;
 }
 
 .segment-btn.is-velvet-seg {
-  color: rgba(255, 255, 255, 0.86);
+  color: var(--ink-on-velvet-muted);
   font-weight: 500;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .segment-btn.is-velvet-seg:hover {
-    color: #ffffff;
+    color: var(--ink-on-velvet);
   }
 }
 
@@ -2925,19 +3571,21 @@ number-flow-react {
 }
 
 .velvet-scroll-body {
-  padding: 14px 20px 18px;
+  padding: 12px 20px 28px;
   gap: 10px;
   -webkit-mask-image: linear-gradient(
     to bottom,
     transparent 0%,
-    #000000 14px,
-    #000000 100%
+    #000000 12px,
+    #000000 calc(100% - 26px),
+    transparent 100%
   );
   mask-image: linear-gradient(
     to bottom,
     transparent 0%,
-    #000000 14px,
-    #000000 100%
+    #000000 12px,
+    #000000 calc(100% - 26px),
+    transparent 100%
   );
 }
 
@@ -3095,8 +3743,8 @@ number-flow-react {
   min-height: 38px;
   padding: 0 12.5px;
   gap: 6px;
-  background-color: rgba(10, 12, 11, 0.38);
-  color: rgba(255, 255, 255, 0.92);
+  background-color: var(--surface-velvet-chip);
+  color: var(--ink-on-velvet);
   font-size: 13px;
   font-weight: 500;
 }
@@ -3110,8 +3758,8 @@ number-flow-react {
 
 @media (hover: hover) and (pointer: fine) {
   .choice-chip.is-velvet-chip:hover:not(.is-active) {
-    background-color: rgba(10, 12, 11, 0.5);
-    color: #ffffff;
+    background-color: var(--surface-velvet-chip-hover);
+    color: var(--ink-on-velvet);
   }
 }
 
@@ -3129,20 +3777,20 @@ number-flow-react {
 .text-input.is-velvet-input {
   min-height: 46px;
   border-radius: 22px;
-  background-color: rgba(10, 14, 12, 0.42);
-  color: #ffffff;
+  background-color: var(--surface-velvet-input);
+  color: var(--ink-on-velvet);
   font-size: 16px;
   font-weight: 500;
 }
 
 .text-input.is-velvet-input::placeholder {
-  color: rgba(255, 255, 255, 0.74);
+  color: var(--ink-on-velvet-muted);
   font-weight: 400;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .text-input.is-velvet-input:hover {
-    background-color: rgba(10, 14, 12, 0.52);
+    background-color: var(--surface-velvet-input-hover);
   }
 }
 
@@ -3154,8 +3802,9 @@ number-flow-react {
 
 .text-input.is-velvet-note {
   min-height: 44px;
-  background-color: rgba(10, 14, 12, 0.44);
+  background-color: var(--surface-velvet-input);
   font-size: 16px;
+  text-overflow: ellipsis;
 }
 
 [data-theme='swiss'] .text-input.is-velvet-input {
@@ -3168,22 +3817,22 @@ number-flow-react {
 }
 
 .field-label.is-velvet-label {
-  color: rgba(255, 255, 255, 0.78);
+  color: var(--ink-on-velvet-muted);
 }
 
 .quick-details-toggle.is-velvet-details-toggle {
   justify-content: center;
   min-height: 44px;
   background-color: transparent;
-  color: rgba(255, 255, 255, 0.78);
+  color: var(--ink-on-velvet-muted);
   font-size: 13.5px;
   font-weight: 400;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .quick-details-toggle.is-velvet-details-toggle:hover {
-    background-color: rgba(255, 255, 255, 0.08);
-    color: #ffffff;
+    background-color: var(--surface-velvet-seg);
+    color: var(--ink-on-velvet);
   }
 }
 
@@ -3221,7 +3870,7 @@ number-flow-react {
   margin: 0;
   font-size: 12.5px;
   font-weight: 300;
-  color: rgba(255, 255, 255, 0.74);
+  color: var(--ink-on-velvet-muted);
 }
 
 .velvet-head-close {
@@ -3231,8 +3880,8 @@ number-flow-react {
 }
 
 .entry-note-preview.is-velvet-note-preview {
-  background-color: rgba(10, 8, 12, 0.34);
-  color: rgba(255, 255, 255, 0.86);
+  background-color: var(--surface-velvet-chip);
+  color: var(--ink-on-velvet);
   text-align: center;
 }
 
@@ -3245,8 +3894,8 @@ number-flow-react {
   width: 100%;
   min-height: 44px;
   border-radius: var(--radius-pill);
-  background-color: rgba(10, 12, 11, 0.32);
-  color: rgba(255, 255, 255, 0.9);
+  background-color: var(--surface-velvet-chip);
+  color: var(--ink-on-velvet);
   font-size: 14px;
   font-weight: 500;
   display: inline-flex;
@@ -3260,7 +3909,7 @@ number-flow-react {
 
 @media (hover: hover) and (pointer: fine) {
   .velvet-ghost-action-btn:hover {
-    background-color: rgba(10, 12, 11, 0.46);
+    background-color: var(--surface-velvet-chip-hover);
   }
 }
 
@@ -3295,7 +3944,7 @@ number-flow-react {
   transform: scale(0.96);
 }
 
-/* Shared 56px Sheet Primary CTA Button (aligns 1:1 with + Income thumb slot) */
+/* Shared 56px Sheet Primary CTA Button (100% opaque green, frosted glass secondary) */
 .sheet-cta-btn {
   position: relative;
   width: 100%;
@@ -3309,59 +3958,68 @@ number-flow-react {
   align-items: center;
   justify-content: center;
   gap: 8px;
+  opacity: 1;
   transition:
     background-color var(--dur-ui) var(--ease-out),
     color var(--dur-ui) var(--ease-out),
     transform var(--dur-press) var(--ease-out),
-    opacity var(--dur-ui) var(--ease-out);
+    box-shadow var(--dur-ui) var(--ease-out);
 }
 
-.sheet-cta-btn.is-velvet-received-cta {
+.sheet-cta-btn.is-velvet-received-cta,
+.sheet-cta-btn.is-velvet-pending-cta {
   background-color: var(--velvet-received-cta-bg);
   color: var(--velvet-received-cta-ink);
+  box-shadow: var(--glow-cta-velvet);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .sheet-cta-btn.is-velvet-received-cta:hover {
+  .sheet-cta-btn.is-velvet-received-cta:hover:not(:disabled),
+  .sheet-cta-btn.is-velvet-pending-cta:hover:not(:disabled) {
     background-color: var(--velvet-received-cta-hover);
   }
 }
 
-.sheet-cta-btn.is-velvet-pending-cta {
-  background-color: var(--cta-primary-bg);
-  color: var(--cta-primary-ink);
+.sheet-cta-btn.is-expenses-add,
+.sheet-cta-btn.is-waiting-add {
+  background-color: var(--cta-glass-bg);
+  color: var(--cta-glass-ink);
+  box-shadow: var(--glow-rim-card);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .sheet-cta-btn.is-velvet-pending-cta:hover {
-    background-color: var(--cta-primary-bg-hover);
+  .sheet-cta-btn.is-expenses-add:hover:not(:disabled),
+  .sheet-cta-btn.is-waiting-add:hover:not(:disabled) {
+    background-color: var(--cta-glass-bg-hover);
   }
 }
 
-.sheet-cta-btn.is-expenses-add {
-  background-color: rgba(255, 255, 255, 0.11);
-  color: var(--ink-primary);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .sheet-cta-btn.is-expenses-add:hover {
-    background-color: rgba(255, 255, 255, 0.17);
-  }
-}
-
-.sheet-cta-btn:active {
+.sheet-cta-btn:active:not(:disabled) {
   transform: scale(0.97);
 }
 
 .sheet-cta-btn:disabled {
-  opacity: 0.72;
+  opacity: 1;
+  background-color: var(--cta-disabled-bg);
+  color: var(--cta-disabled-ink);
+  box-shadow: var(--glow-rim-cta);
   cursor: not-allowed;
 }
 
-/* EXPENSES Bottom Sheet Top Berry Aura Hero (Concept 2 Left) */
+/* EXPENSES & WAITING Bottom Sheets Top Veri Auras */
 .vaul-content.is-expenses-sheet {
-  background-color: #000000;
+  background-color: var(--surface-sheet-bg);
   background-image: var(--gradient-sheet-expenses-top);
+  background-repeat: no-repeat;
+  background-position: top center;
+  background-size: 100% 340px;
+}
+
+.vaul-content.is-waiting-sheet {
+  background-color: var(--surface-sheet-bg);
+  background-image: var(--gradient-sheet-waiting-top);
   background-repeat: no-repeat;
   background-position: top center;
   background-size: 100% 340px;
@@ -3381,14 +4039,14 @@ number-flow-react {
   position: absolute;
   top: 16px;
   right: 16px;
-  background-color: rgba(255, 255, 255, 0.12);
-  color: rgba(255, 255, 255, 0.88);
+  background-color: var(--surface-overlay-pill);
+  color: var(--ink-primary);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .expenses-sheet-close:hover {
-    background-color: rgba(255, 255, 255, 0.2);
-    color: #ffffff;
+    background-color: var(--surface-overlay-pill-hover);
+    color: var(--ink-primary);
   }
 }
 
@@ -3407,10 +4065,6 @@ number-flow-react {
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.04em;
-  color: #ffffff;
-}
-
-[data-theme='swiss'] .expenses-hero-label {
   color: var(--ink-primary);
 }
 
@@ -3418,10 +4072,6 @@ number-flow-react {
   margin: 0;
   font-size: 13.5px;
   font-weight: 300;
-  color: rgba(255, 255, 255, 0.82);
-}
-
-[data-theme='swiss'] .expenses-hero-paid {
   color: var(--ink-secondary);
 }
 
@@ -3431,6 +4081,129 @@ number-flow-react {
   align-items: center;
   justify-content: center;
   color: var(--ink-primary);
+}
+
+.waiting-sheet-body {
+  padding-top: 10px;
+  padding-bottom: 24px;
+  gap: 12px;
+}
+
+.waiting-sheet-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.waiting-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.waiting-filter-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background-color: var(--surface-overlay-pill);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.choice-chip.is-active .waiting-filter-badge {
+  background-color: rgba(0, 0, 0, 0.16);
+}
+
+.waiting-sheet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.waiting-sheet-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 4px;
+  border-radius: var(--radius-row);
+  transition: background-color var(--dur-ui) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .waiting-sheet-row:hover {
+    background-color: var(--surface-row-hover);
+  }
+}
+
+.waiting-sheet-row-info {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 46px;
+  padding: 2px 6px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 3px;
+  text-align: left;
+  overflow: hidden;
+}
+
+.waiting-sheet-row-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--ink-primary);
+}
+
+.waiting-sheet-row-title {
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.waiting-sheet-row-amount {
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.waiting-sheet-row-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 13px;
+  font-weight: 300;
+  color: var(--ink-secondary);
+}
+
+.waiting-sheet-due-tag {
+  color: var(--accent-due);
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+.waiting-sheet-note-snip {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sheet-dot-amount .dot-matrix-svg {
@@ -3463,19 +4236,19 @@ number-flow-react {
 
 @media (hover: hover) and (pointer: fine) {
   .expense-check-list.is-spotify-flat .expense-item-shell:hover {
-    background-color: rgba(255, 255, 255, 0.055);
+    background-color: var(--surface-row-hover);
   }
 }
 
 .expense-check-list.is-spotify-flat .expense-item-shell.is-editing {
-  background-color: rgba(255, 255, 255, 0.09);
+  background-color: var(--surface-control);
 }
 
 .expense-check-list.is-spotify-flat .expense-edit-btn,
 .expense-check-list.is-spotify-flat .expense-delete-btn {
   width: 38px;
   height: 44px;
-  color: rgba(255, 255, 255, 0.34);
+  color: var(--ink-tertiary);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -3600,8 +4373,8 @@ number-flow-react {
 }
 
 .segment-btn.is-active {
-  background-color: var(--cta-primary-bg);
-  color: var(--cta-primary-ink);
+  background-color: var(--ui-accent-bg);
+  color: var(--ui-accent-ink);
   font-weight: 600;
 }
 
@@ -3638,13 +4411,13 @@ number-flow-react {
 @media (hover: hover) and (pointer: fine) {
   .choice-chip:hover:not(.is-active) {
     background-color: var(--surface-sheet-item-hover);
-    color: rgba(255, 255, 255, 0.84);
+    color: var(--ink-primary);
   }
 }
 
 .choice-chip.is-active {
-  background-color: var(--cta-primary-bg);
-  color: var(--cta-primary-ink);
+  background-color: var(--ui-accent-bg);
+  color: var(--ui-accent-ink);
   font-weight: 600;
 }
 
@@ -3698,30 +4471,34 @@ number-flow-react {
   border-radius: var(--radius-pill);
   background-color: var(--cta-primary-bg);
   color: var(--cta-primary-ink);
+  box-shadow: var(--glow-rim-cta);
   font-size: 16px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
+  opacity: 1;
   transition:
     background-color var(--dur-ui) var(--ease-out),
-    transform var(--dur-press) var(--ease-out),
-    opacity var(--dur-ui) var(--ease-out);
+    color var(--dur-ui) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .primary-submit-btn:hover {
+  .primary-submit-btn:hover:not(:disabled) {
     background-color: var(--cta-primary-bg-hover);
   }
 }
 
-.primary-submit-btn:active {
+.primary-submit-btn:active:not(:disabled) {
   transform: scale(0.97);
 }
 
 .primary-submit-btn:disabled {
-  opacity: 0.45;
+  opacity: 1;
+  background-color: var(--cta-disabled-bg);
+  color: var(--cta-disabled-ink);
   cursor: not-allowed;
 }
 
@@ -4068,7 +4845,7 @@ number-flow-react {
   min-width: 162px;
   padding: 8px;
   border-radius: 26px;
-  background-color: #000000;
+  background-color: var(--surface-elevated);
   box-shadow: var(--glow-lang-dropdown);
   transform-origin: top right;
   display: flex;
@@ -4082,7 +4859,7 @@ number-flow-react {
   min-height: 44px;
   padding: 0 14px;
   border-radius: 18px;
-  background-color: rgba(255, 255, 255, 0.05);
+  background-color: var(--surface-sheet-item);
   color: var(--ink-secondary);
   font-size: 14px;
   font-weight: 500;
@@ -4098,7 +4875,7 @@ number-flow-react {
 
 @media (hover: hover) and (pointer: fine) {
   .auth-lang-option:hover {
-    background-color: rgba(255, 255, 255, 0.1);
+    background-color: var(--surface-sheet-item-hover);
     color: var(--ink-primary);
   }
 }
@@ -4617,7 +5394,7 @@ number-flow-react {
   width: 13px;
   height: 13px;
   border-radius: var(--radius-pill);
-  background-color: rgba(255, 255, 255, 0.18);
+  background-color: var(--surface-pin-dot-idle);
   transition:
     background-color var(--dur-ui) var(--ease-out),
     box-shadow var(--dur-ui) var(--ease-out),
@@ -4763,15 +5540,18 @@ number-flow-react {
 }
 
 .app-frame.has-offline-pill .expenses-card {
-  min-height: 144px;
-  gap: 16px;
+  min-height: 94px;
+  gap: 8px;
 }
 
 .offline-status-pill {
   min-height: 44px;
   padding: 0 16px;
   border-radius: var(--radius-pill);
-  background-color: var(--surface-card);
+  background-color: var(--cta-glass-bg);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: var(--glow-rim-card);
   color: var(--ink-secondary);
   font-size: 13px;
   font-weight: 700;
@@ -4812,9 +5592,9 @@ number-flow-react {
   animation: spinIcon 1s linear infinite;
 }
 
-/* ==================== Settings Sheet (Pure #000000 + Quiet Top Lilac Glow + Flat Spotify Rows) ==================== */
+/* ==================== Settings Sheet (4 Clean Sections + Theme Surface + Top Glow) ==================== */
 .vaul-content.is-settings-sheet {
-  background-color: #000000;
+  background-color: var(--surface-sheet-bg);
   background-image: var(--gradient-sheet-settings-top);
   background-repeat: no-repeat;
   background-position: top center;
@@ -4855,12 +5635,12 @@ number-flow-react {
   position: absolute;
   right: 0;
   top: 4px;
-  background-color: rgba(255, 255, 255, 0.09);
+  background-color: var(--surface-control);
 }
 
 .settings-scroll-body {
-  gap: 24px;
-  padding: 24px 20px 30px;
+  gap: 30px;
+  padding: 22px 20px 32px;
   scroll-padding-top: 28px;
   -webkit-mask-image: linear-gradient(
     to bottom,
@@ -4881,9 +5661,167 @@ number-flow-react {
 .settings-section-group {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
   background-color: transparent;
   padding: 0;
+}
+
+.settings-major-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ui-accent-bg);
+  padding: 2px 2px 2px;
+}
+
+.settings-major-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--ink-primary);
+}
+
+.settings-subblock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 6px;
+}
+
+.settings-mono-accent-group {
+  padding-top: 2px;
+}
+
+.mono-accent-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.mono-accent-pill {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  background-color: var(--surface-sheet-item);
+  color: var(--ink-secondary);
+  font-size: 13.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition:
+    background-color var(--dur-ui) var(--ease-out),
+    color var(--dur-ui) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mono-accent-pill:hover:not(.is-active) {
+    background-color: var(--surface-sheet-item-hover);
+    color: var(--ink-primary);
+  }
+}
+
+.mono-accent-pill.is-active {
+  background-color: var(--ui-accent-bg);
+  color: var(--ui-accent-ink);
+  font-weight: 600;
+}
+
+.mono-accent-pill.is-active .mono-swatch-svg circle {
+  stroke: rgba(0, 0, 0, 0.38);
+  stroke-width: 1.4;
+}
+
+[data-theme='white'] .mono-accent-pill.is-active .mono-swatch-svg circle {
+  stroke: rgba(255, 255, 255, 0.82);
+  stroke-width: 1.4;
+}
+
+.mono-accent-pill:active {
+  transform: scale(0.96);
+}
+
+.mono-swatch-svg {
+  flex-shrink: 0;
+}
+
+.currency-grid-6 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.currency-pill-btn {
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  background-color: var(--surface-sheet-item);
+  color: var(--ink-secondary);
+  font-size: 13.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition:
+    background-color var(--dur-ui) var(--ease-out),
+    color var(--dur-ui) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .currency-pill-btn:hover:not(.is-active) {
+    background-color: var(--surface-sheet-item-hover);
+    color: var(--ink-primary);
+  }
+}
+
+.currency-pill-btn.is-active {
+  background-color: var(--ui-accent-bg);
+  color: var(--ui-accent-ink);
+  font-weight: 600;
+}
+
+.currency-pill-btn:active {
+  transform: scale(0.96);
+}
+
+.currency-pill-symbol {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.currency-pill-code {
+  font-size: 12px;
+  opacity: 0.84;
+}
+
+.segmented-row.is-compact-3 .segment-btn {
+  padding: 0 8px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.segmented-row.is-palette-3 .segment-btn.is-palette-btn {
+  padding: 8px 6px;
+}
+
+.segmented-row.is-palette-3 .palette-btn-title {
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.segmented-row.is-palette-3 .palette-btn-sub {
+  font-size: 10.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 .settings-section-group .segmented-row {
@@ -4919,13 +5857,9 @@ number-flow-react {
 
 .settings-section-title {
   margin: 0;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
   letter-spacing: -0.005em;
-  color: rgba(255, 255, 255, 0.9);
-}
-
-[data-theme='swiss'] .settings-section-title {
   color: var(--ink-primary);
 }
 
@@ -5286,11 +6220,7 @@ number-flow-react {
   font-size: 12.5px;
   font-weight: 400;
   letter-spacing: 0.02em;
-  color: rgba(255, 255, 255, 0.56);
-}
-
-[data-theme='swiss'] .settings-version-footer {
-  color: rgba(255, 255, 255, 0.62);
+  color: var(--ink-tertiary);
 }
 
 .settings-switch-row {
@@ -5374,7 +6304,7 @@ number-flow-react {
 }
 
 .role-pill.is-subtle {
-  background-color: rgba(255, 255, 255, 0.08);
+  background-color: var(--surface-control);
   color: var(--ink-secondary);
   font-weight: 500;
 }
@@ -5390,7 +6320,7 @@ number-flow-react {
   pointer-events: none;
 }
 
-/* Smooth CSS Grid collapse/expand (BUG-06 & Partial Payment accordion & Settings errors) */
+/* Smooth 1-motion CSS Grid collapse/expand (flex column inner prevents collapsing margins!) */
 .css-grid-collapse {
   display: grid;
   grid-template-rows: 0fr;
@@ -5406,6 +6336,8 @@ number-flow-react {
 }
 
 .css-grid-collapse-inner {
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   min-height: 0;
 }
@@ -5432,8 +6364,8 @@ number-flow-react {
   width: 44px;
   height: 44px;
   border-radius: var(--radius-pill);
-  background-color: rgba(255, 255, 255, 0.12);
-  color: #ffffff;
+  background-color: var(--surface-velvet-pill);
+  color: var(--ink-on-velvet);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -5452,7 +6384,7 @@ number-flow-react {
 
 @media (hover: hover) and (pointer: fine) {
   .amount-stepper-circle:hover:not(:disabled) {
-    background-color: rgba(255, 255, 255, 0.22);
+    background-color: var(--surface-velvet-pill-hover);
   }
   [data-theme='swiss'] .amount-stepper-circle:hover:not(:disabled) {
     background-color: var(--surface-control-hover);
@@ -5514,7 +6446,7 @@ number-flow-react {
 .velvet-search-icon {
   position: absolute;
   left: 16px;
-  color: rgba(255, 255, 255, 0.62);
+  color: var(--ink-on-velvet-subtle);
   pointer-events: none;
   flex-shrink: 0;
 }
@@ -5534,7 +6466,7 @@ number-flow-react {
   width: 44px;
   height: 44px;
   border-radius: var(--radius-pill);
-  color: rgba(255, 255, 255, 0.68);
+  color: var(--ink-on-velvet-muted);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -5545,7 +6477,7 @@ number-flow-react {
 
 @media (hover: hover) and (pointer: fine) {
   .velvet-search-clear:hover {
-    color: #ffffff;
+    color: var(--ink-on-velvet);
   }
 }
 
@@ -5588,33 +6520,26 @@ number-flow-react {
   gap: 8px;
 }
 
-/* ==================== v0.9.6 Ultra-Minimal PartialPay Sheet ==================== */
+/* ==================== v0.9.7 Single-Row PartialPay Header + Smart Marquee + Equal Actions ==================== */
 .pay-minimal-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 10px;
-}
-
-.pay-minimal-head-left {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  min-width: 0;
-  flex: 1 1 auto;
+  gap: 8px;
+  min-height: 40px;
 }
 
 .pay-client-name-btn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  max-width: 100%;
-  min-height: 36px;
-  padding: 2px 6px 2px 0;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 38px;
+  padding: 2px 4px 2px 0;
   border-radius: 12px;
   text-align: left;
-  color: #ffffff;
+  color: var(--ink-on-velvet);
   transition: opacity var(--dur-ui) var(--ease-out);
 }
 
@@ -5624,25 +6549,91 @@ number-flow-react {
 
 @media (hover: hover) and (pointer: fine) {
   .pay-client-name-btn:hover {
-    opacity: 0.85;
+    opacity: 0.88;
+  }
+}
+
+.pay-marquee-viewport {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  display: block;
+  position: relative;
+}
+
+.pay-marquee-viewport.is-overflowing {
+  --marquee-left-fade: 0px;
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0px,
+    #000000 var(--marquee-left-fade),
+    #000000 calc(100% - 22px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0px,
+    #000000 var(--marquee-left-fade),
+    #000000 calc(100% - 22px),
+    transparent 100%
+  );
+  animation: payMarqueeLeftFade var(--marquee-dur, 8.5s) ease-in-out infinite;
+}
+
+.pay-marquee-track {
+  display: inline-block;
+  white-space: nowrap;
+  transform: translateX(0);
+}
+
+.pay-marquee-viewport.is-overflowing .pay-marquee-track {
+  will-change: transform;
+  animation: payMarqueeSlide var(--marquee-dur, 8.5s) ease-in-out infinite;
+}
+
+@keyframes payMarqueeSlide {
+  0%,
+  20% {
+    transform: translateX(0px);
+  }
+  52%,
+  66% {
+    transform: translateX(var(--marquee-shift, -60px));
+  }
+  92%,
+  100% {
+    transform: translateX(0px);
+  }
+}
+
+@keyframes payMarqueeLeftFade {
+  0%,
+  19% {
+    --marquee-left-fade: 0px;
+  }
+  24%,
+  89% {
+    --marquee-left-fade: 16px;
+  }
+  93%,
+  100% {
+    --marquee-left-fade: 0px;
   }
 }
 
 .pay-client-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 700;
   letter-spacing: -0.02em;
-  line-height: 1.15;
+  line-height: 1.2;
   color: inherit;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .pay-client-pencil {
-  color: rgba(255, 255, 255, 0.44);
+  color: var(--ink-on-velvet-subtle);
   flex-shrink: 0;
   transition: color var(--dur-ui) var(--ease-out);
 }
@@ -5651,21 +6642,25 @@ number-flow-react {
   color: var(--ink-tertiary);
 }
 
-.pay-client-name-btn:hover .pay-client-pencil {
-  color: rgba(255, 255, 255, 0.85);
+@media (hover: hover) and (pointer: fine) {
+  .pay-client-name-btn:hover .pay-client-pencil {
+    color: var(--ink-on-velvet);
+  }
 }
 
 .oled-date-pill-trigger {
-  min-height: 34px;
+  height: 36px;
   padding: 0 12px;
   border-radius: var(--radius-pill);
-  background-color: rgba(255, 255, 255, 0.13);
-  color: rgba(255, 255, 255, 0.9);
-  font-size: 13px;
+  background-color: var(--surface-velvet-pill);
+  color: var(--ink-on-velvet);
+  font-size: 12.5px;
   font-weight: 500;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
   position: relative;
   transition:
     background-color var(--dur-ui) var(--ease-out),
@@ -5675,7 +6670,7 @@ number-flow-react {
 .oled-date-pill-trigger::after {
   content: '';
   position: absolute;
-  inset: -5px 0;
+  inset: -4px 0;
   min-height: 44px;
 }
 
@@ -5686,7 +6681,7 @@ number-flow-react {
 
 @media (hover: hover) and (pointer: fine) {
   .oled-date-pill-trigger:hover {
-    background-color: rgba(255, 255, 255, 0.2);
+    background-color: var(--surface-velvet-pill-hover);
   }
 }
 
@@ -5701,19 +6696,32 @@ number-flow-react {
   flex-shrink: 0;
 }
 
-.sheet-close-btn.is-velvet-close.is-quiet-delete {
-  background-color: rgba(255, 255, 255, 0.08);
-  color: rgba(255, 255, 255, 0.68);
+/* Equal 100% opacity Delete & Close header pills (zero opacity difference!) */
+.sheet-close-btn.is-velvet-close.is-pay-head-btn {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  background-color: var(--surface-velvet-pill);
+  color: var(--ink-on-velvet);
+  opacity: 1;
 }
 
-.sheet-close-btn.is-velvet-close.is-delete-confirm {
-  width: auto;
-  padding: 0 13px;
-  gap: 5px;
-  font-size: 13px;
-  font-weight: 600;
-  background-color: rgba(240, 138, 132, 0.24);
+.sheet-close-btn.is-velvet-close.is-pay-head-btn::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.sheet-close-btn.is-velvet-close.is-pay-head-btn.is-delete-confirm {
+  background-color: rgba(240, 138, 132, 0.28);
   color: #ffb4ae;
+}
+
+[data-theme='white'] .sheet-close-btn.is-velvet-close.is-pay-head-btn.is-delete-confirm {
+  background-color: rgba(200, 35, 51, 0.16);
+  color: #c82333;
 }
 
 .pay-inline-name-wrap {
@@ -5744,8 +6752,8 @@ number-flow-react {
   min-height: 44px;
   padding: 0 16px;
   border-radius: var(--radius-pill);
-  background-color: rgba(255, 255, 255, 0.08);
-  color: rgba(255, 255, 255, 0.88);
+  background-color: var(--surface-velvet-pill);
+  color: var(--ink-on-velvet);
   font-size: 13.5px;
   font-weight: 500;
   display: inline-flex;
@@ -5765,7 +6773,7 @@ number-flow-react {
 
 @media (hover: hover) and (pointer: fine) {
   .partial-accordion-trigger:hover {
-    background-color: rgba(255, 255, 255, 0.14);
+    background-color: var(--surface-velvet-pill-hover);
   }
 }
 
@@ -5796,7 +6804,7 @@ number-flow-react {
   min-height: 48px;
   padding: 0 16px;
   border-radius: var(--radius-pill);
-  background-color: rgba(10, 12, 11, 0.42);
+  background-color: var(--surface-velvet-input);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -5817,7 +6825,7 @@ number-flow-react {
 
 .partial-input-minus,
 .partial-input-currency {
-  color: rgba(255, 255, 255, 0.64);
+  color: var(--ink-on-velvet-muted);
   font-size: 16px;
   font-weight: 500;
   flex-shrink: 0;
@@ -5833,7 +6841,7 @@ number-flow-react {
   min-width: 0;
   border: 0;
   background: transparent;
-  color: #ffffff;
+  color: var(--ink-on-velvet);
   text-align: center;
   font-size: 20px;
   font-weight: 600;
@@ -5846,7 +6854,7 @@ number-flow-react {
 }
 
 .partial-amount-input::placeholder {
-  color: rgba(255, 255, 255, 0.36);
+  color: var(--ink-on-velvet-subtle);
   font-weight: 400;
 }
 
@@ -5854,7 +6862,7 @@ number-flow-react {
   margin: 0;
   font-size: 13px;
   font-weight: 400;
-  color: rgba(255, 255, 255, 0.78);
+  color: var(--ink-on-velvet-muted);
   text-align: center;
 }
 
@@ -5876,8 +6884,8 @@ number-flow-react {
   min-height: 44px;
   padding: 0 14px;
   border-radius: var(--radius-pill);
-  background-color: rgba(255, 255, 255, 0.14);
-  color: #ffffff;
+  background-color: var(--surface-velvet-pill);
+  color: var(--ink-on-velvet);
   font-size: 13.5px;
   font-weight: 500;
   white-space: nowrap;
@@ -5898,7 +6906,7 @@ number-flow-react {
 
 @media (hover: hover) and (pointer: fine) {
   .debtor-action-pill:hover {
-    background-color: rgba(255, 255, 255, 0.22);
+    background-color: var(--surface-velvet-pill-hover);
   }
   [data-theme='swiss'] .debtor-action-pill:hover {
     background-color: var(--surface-control-hover);
@@ -6185,7 +7193,7 @@ number-flow-react {
 
 .vaul-content.is-contact-disclaimer-sheet {
   z-index: var(--z-top-modal-content);
-  background-color: #000000;
+  background-color: var(--surface-sheet-bg);
   border-top-left-radius: 40px;
   border-top-right-radius: 40px;
   max-height: 92dvh;
@@ -6365,12 +7373,8 @@ number-flow-react {
 }
 
 .clients-hero-pending {
-  color: #f0c2b4;
+  color: var(--accent-pending-soft);
   font-weight: 500;
-}
-
-[data-theme='swiss'] .clients-hero-pending {
-  color: var(--cta-primary-bg);
 }
 
 .clients-action-bar {
@@ -6385,7 +7389,7 @@ number-flow-react {
   min-height: 44px;
   padding: 0 14px;
   border-radius: var(--radius-pill);
-  background-color: rgba(255, 255, 255, 0.08);
+  background-color: var(--surface-control);
   color: var(--ink-primary);
   font-size: 14px;
   font-weight: 600;
@@ -6401,7 +7405,7 @@ number-flow-react {
 
 @media (hover: hover) and (pointer: fine) {
   .clients-action-btn:hover:not(:disabled) {
-    background-color: rgba(255, 255, 255, 0.13);
+    background-color: var(--surface-control-hover);
   }
 }
 
@@ -6472,7 +7476,7 @@ number-flow-react {
   text-align: left;
   padding: 14px 18px;
   border-radius: 26px;
-  background-color: rgba(255, 255, 255, 0.055);
+  background-color: var(--surface-card-idle);
   display: flex;
   align-items: center;
   transition:
@@ -6482,7 +7486,7 @@ number-flow-react {
 
 @media (hover: hover) and (pointer: fine) {
   .client-flat-card:hover {
-    background-color: rgba(255, 255, 255, 0.095);
+    background-color: var(--surface-card-idle-hover);
   }
 }
 
@@ -6537,11 +7541,7 @@ number-flow-react {
   margin-top: 2px;
   font-size: 13.5px;
   font-weight: 600;
-  color: #f0c2b4;
-}
-
-[data-theme='swiss'] .client-card-debt {
-  color: var(--cta-primary-bg);
+  color: var(--accent-pending-soft);
 }
 
 .client-card-idle {
@@ -6556,15 +7556,15 @@ number-flow-react {
 
 /* Client Detail Drawer */
 .vaul-content.is-client-detail-sheet {
-  background-color: #000000;
-  background-image: var(--gradient-sheet-settings-top);
+  background-color: var(--surface-sheet-bg);
+  background-image: var(--gradient-clients-top-aura);
   background-repeat: no-repeat;
   background-position: top center;
-  background-size: 100% 220px;
+  background-size: 100% 240px;
 }
 
 .vaul-content.is-client-form-sheet {
-  background-color: #000000;
+  background-color: var(--surface-sheet-bg);
 }
 
 .client-detail-hero {
@@ -6601,12 +7601,8 @@ number-flow-react {
 }
 
 .client-detail-debt-text {
-  color: #f0c2b4;
+  color: var(--accent-pending-soft);
   font-weight: 600;
-}
-
-[data-theme='swiss'] .client-detail-debt-text {
-  color: var(--cta-primary-bg);
 }
 
 .client-detail-head-actions {
@@ -6628,7 +7624,7 @@ number-flow-react {
   min-height: 44px;
   padding: 0 10px;
   border-radius: var(--radius-pill);
-  background-color: rgba(255, 255, 255, 0.085);
+  background-color: var(--surface-control);
   color: var(--ink-primary);
   font-size: 13px;
   font-weight: 600;
@@ -6645,7 +7641,7 @@ number-flow-react {
 
 @media (hover: hover) and (pointer: fine) {
   .client-quick-pill:hover {
-    background-color: rgba(255, 255, 255, 0.14);
+    background-color: var(--surface-control-hover);
   }
 }
 
@@ -6712,12 +7708,8 @@ number-flow-react {
 .client-entry-pending-amt {
   font-size: 15.5px;
   font-weight: 600;
-  color: #f0c2b4;
+  color: var(--accent-pending-soft);
   flex-shrink: 0;
-}
-
-[data-theme='swiss'] .client-entry-pending-amt {
-  color: var(--cta-primary-bg);
 }
 
 .client-delete-zone {
@@ -6868,8 +7860,8 @@ number-flow-react {
   width: 22px;
   height: 22px;
   border-radius: 8px;
-  background-color: rgba(255, 255, 255, 0.14);
-  color: #0a0a0b;
+  background-color: var(--surface-control-hover);
+  color: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -6879,7 +7871,7 @@ number-flow-react {
 
 .delete-session-check-btn.is-checked .delete-session-checkbox {
   background-color: var(--accent-danger);
-  color: #0a0a0b;
+  color: #ffffff;
 }
 
 .delete-mode-toggle-btn {
@@ -6922,7 +7914,7 @@ number-flow-react {
 /* ==================== v0.9.2 Telegram Bot Auth Modal / QR Sheet ==================== */
 .vaul-content.is-tg-bot-sheet {
   z-index: var(--z-top-modal-content);
-  background-color: #000000;
+  background-color: var(--surface-sheet-bg);
   background-image: var(--gradient-sheet-settings-top);
   background-repeat: no-repeat;
   background-position: top center;
@@ -6976,8 +7968,8 @@ number-flow-react {
 .oled-date-trigger.is-velvet-date-trigger {
   min-height: 46px;
   border-radius: 22px;
-  background-color: rgba(10, 14, 12, 0.42);
-  color: #ffffff;
+  background-color: var(--surface-velvet-input);
+  color: var(--ink-on-velvet);
 }
 
 [data-theme='swiss'] .oled-date-trigger.is-velvet-date-trigger {
@@ -7011,7 +8003,7 @@ number-flow-react {
 .oled-date-backdrop {
   position: fixed;
   inset: 0;
-  background-color: rgba(0, 0, 0, 0.72);
+  background-color: var(--surface-backdrop);
   z-index: 0;
 }
 
@@ -7021,14 +8013,14 @@ number-flow-react {
   width: 100%;
   max-width: 430px;
   max-height: 92dvh;
-  background-color: #000000;
+  background-color: var(--surface-sheet-bg);
   background-image: var(--gradient-top-month-glow);
   background-repeat: no-repeat;
   background-position: top center;
   background-size: 100% 180px;
   border-top-left-radius: var(--radius-sheet);
   border-top-right-radius: var(--radius-sheet);
-  box-shadow: 0 -20px 56px rgba(0, 0, 0, 0.94);
+  box-shadow: var(--glow-sheet);
   display: flex;
   flex-direction: column;
   overflow: clip;
@@ -7078,7 +8070,7 @@ number-flow-react {
   min-height: 44px;
   padding: 0 12px;
   border-radius: var(--radius-pill);
-  background-color: rgba(255, 255, 255, 0.075);
+  background-color: var(--surface-control);
   color: var(--ink-primary);
   font-size: 13.5px;
   font-weight: 500;
@@ -7162,7 +8154,7 @@ number-flow-react {
 }
 
 .oled-date-day.is-today {
-  background-color: rgba(255, 255, 255, 0.08);
+  background-color: var(--surface-control);
   font-weight: 600;
 }
 
@@ -7190,13 +8182,13 @@ number-flow-react {
     background-color: var(--surface-control-hover);
   }
   .oled-date-trigger.is-velvet-date-trigger:hover {
-    background-color: rgba(10, 14, 12, 0.54);
+    background-color: var(--surface-velvet-input-hover);
   }
   .oled-date-quick-chip:hover:not(.is-active) {
-    background-color: rgba(255, 255, 255, 0.13);
+    background-color: var(--surface-control-hover);
   }
   .oled-date-day:hover:not(.is-selected) {
-    background-color: rgba(255, 255, 255, 0.1);
+    background-color: var(--surface-control-hover);
   }
 }
 
@@ -7209,7 +8201,7 @@ number-flow-react {
   .tg-bot-sheet-body,
   .oled-date-sheet-body {
     scrollbar-width: thin;
-    scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
   }
   .sheet-scroll-body::-webkit-scrollbar,
   .history-list::-webkit-scrollbar,
@@ -7228,7 +8220,7 @@ number-flow-react {
   .contact-disclaimer-body::-webkit-scrollbar-thumb,
   .tg-bot-sheet-body::-webkit-scrollbar-thumb,
   .oled-date-sheet-body::-webkit-scrollbar-thumb {
-    background-color: rgba(255, 255, 255, 0.16);
+    background-color: var(--scrollbar-thumb);
     border-radius: 999px;
   }
   .sheet-scroll-body::-webkit-scrollbar-track,
@@ -7296,7 +8288,7 @@ number-flow-react {
   min-height: 46px;
   padding: 10px 16px;
   border-radius: 20px;
-  background-color: rgba(255, 255, 255, 0.055);
+  background-color: var(--surface-card-idle);
   color: var(--ink-secondary);
   font-size: 13.5px;
   font-weight: 500;
@@ -7407,7 +8399,7 @@ number-flow-react {
     bottom: 0;
     width: 240px;
     padding: 30px 18px 24px;
-    background-color: #000000;
+    background-color: var(--bg-canvas);
     background-image: var(--gradient-desktop-sidebar-edge);
     display: flex;
     flex-direction: column;
@@ -7515,7 +8507,7 @@ number-flow-react {
 
   @media (hover: hover) and (pointer: fine) {
     .desktop-nav-item:hover {
-      background-color: rgba(255, 255, 255, 0.06);
+      background-color: var(--surface-row-hover);
       color: var(--ink-primary);
     }
   }
@@ -7527,7 +8519,7 @@ number-flow-react {
   }
 
   .desktop-nav-item.is-active svg {
-    color: var(--cta-primary-bg);
+    color: var(--ui-accent-bg);
   }
 
   .desktop-nav-item:active {
@@ -7544,7 +8536,7 @@ number-flow-react {
     width: 100%;
     padding: 10px 14px;
     border-radius: 20px;
-    background-color: rgba(255, 255, 255, 0.04);
+    background-color: var(--surface-card-idle);
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -7557,7 +8549,7 @@ number-flow-react {
 
   @media (hover: hover) and (pointer: fine) {
     .desktop-sidebar-user:hover {
-      background-color: rgba(255, 255, 255, 0.08);
+      background-color: var(--surface-card-idle-hover);
     }
   }
 
@@ -7677,27 +8669,29 @@ number-flow-react {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 22px;
-    align-items: stretch;
+    align-items: start;
   }
 
   .app-viewport.has-desktop-sidebar .expenses-card {
-    min-height: 276px;
-    height: 100%;
-    padding: 28px 30px;
-    gap: 36px;
+    min-height: 102px;
+    padding: 18px 24px;
+    gap: 10px;
   }
 
-  .app-viewport.has-desktop-sidebar .expenses-total {
-    font-size: 34px;
+  .app-viewport.has-desktop-sidebar .expenses-compact-title {
+    font-size: 24px;
   }
 
-  .app-viewport.has-desktop-sidebar .expenses-after-value {
-    font-size: 32px;
+  .app-viewport.has-desktop-sidebar .expenses-net-line {
+    font-size: 15.5px;
+  }
+
+  .app-viewport.has-desktop-sidebar .expenses-sum-line {
+    font-size: 26px;
   }
 
   .app-viewport.has-desktop-sidebar .waiting-card {
-    min-height: 276px;
-    height: 100%;
+    min-height: 240px;
     padding: 26px 30px 22px;
     gap: 12px;
   }
@@ -7735,7 +8729,7 @@ number-flow-react {
     min-height: 0;
     overflow: hidden;
     border-radius: var(--radius-card);
-    background-color: rgba(255, 255, 255, 0.032);
+    background-color: var(--surface-card-idle);
     background-image: var(--gradient-desktop-detail-aura);
     background-repeat: no-repeat;
     background-position: top center;
@@ -7743,7 +8737,7 @@ number-flow-react {
   }
 
   .desktop-detail-pane.is-client-detail {
-    background-image: var(--gradient-sheet-settings-top);
+    background-image: var(--gradient-clients-top-aura);
   }
 
   .desktop-detail-inner {
@@ -7903,10 +8897,12 @@ number-flow-react {
     max-height: min(86dvh, 780px);
     border-radius: var(--radius-sheet);
     padding-bottom: 22px;
-    box-shadow: 0 32px 88px rgba(0, 0, 0, 0.94);
+    box-shadow: var(--glow-dialog-desktop);
   }
 
-  .vaul-content.is-settings-sheet {
+  .vaul-content.is-settings-sheet,
+  .vaul-content.is-expenses-sheet,
+  .vaul-content.is-waiting-sheet {
     width: min(540px, calc(100vw - 48px));
     max-width: 540px;
     background-color: var(--surface-dialog-desktop);
@@ -7940,7 +8936,7 @@ number-flow-react {
     padding-top: 12px;
     padding-bottom: 22px;
     background-color: var(--surface-dialog-desktop);
-    box-shadow: 0 32px 88px rgba(0, 0, 0, 0.94);
+    box-shadow: var(--glow-dialog-desktop);
   }
 
   .vaul-handle-bar {
@@ -8002,15 +8998,15 @@ number-flow-react {
   }
 
   .expenses-card {
-    min-height: 132px;
+    min-height: 92px;
     padding: 15px 20px;
-    gap: 14px;
+    gap: 8px;
   }
 
   .waiting-card {
     min-height: 158px;
-    padding: 15px 22px 14px;
-    gap: 6px;
+    padding: 18px 22px 16px;
+    gap: 8px;
   }
 
   .waiting-scroll {
@@ -8088,6 +9084,50 @@ number-flow-react {
   }
 }
 
+/* ==================== v0.9.7 iOS Squircle Smoothing (superellipse 1.6 + ~1.35x radius compensation) ==================== */
+@supports (corner-shape: squircle) {
+  html[data-corners='squircle'] .expenses-card,
+  html[data-corners='squircle'] .waiting-card,
+  html[data-corners='squircle'] .desktop-detail-pane {
+    corner-shape: superellipse(1.6);
+    border-radius: 50px;
+  }
+
+  html[data-corners='squircle'] .vaul-content,
+  html[data-corners='squircle'] .oled-date-sheet.is-oled-date-sheet {
+    corner-shape: superellipse(1.6);
+    border-top-left-radius: 54px;
+    border-top-right-radius: 54px;
+  }
+
+  html[data-corners='squircle'] .velvet-bg-layer,
+  html[data-corners='squircle'] .velvet-breathe-layer,
+  html[data-corners='squircle'] .velvet-pulse-layer,
+  html[data-corners='squircle'] .aura-ripple-layer,
+  html[data-corners='squircle'] .aura-spotlight-card::after {
+    corner-shape: inherit;
+  }
+
+  html[data-corners='squircle'] .top-dropdown-panel {
+    corner-shape: superellipse(1.6);
+    border-bottom-left-radius: 54px;
+    border-bottom-right-radius: 54px;
+  }
+
+  html[data-corners='squircle'] .client-flat-card {
+    corner-shape: superellipse(1.6);
+    border-radius: 34px;
+  }
+
+  @media (min-width: 1024px) {
+    html[data-corners='squircle'] .vaul-content,
+    html[data-corners='squircle'] .oled-date-sheet.is-oled-date-sheet {
+      corner-shape: superellipse(1.6);
+      border-radius: 54px;
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -8110,11 +9150,23 @@ number-flow-react {
     transform: none !important;
   }
 
+  .pay-marquee-viewport.is-overflowing {
+    --marquee-left-fade: 0px;
+    animation: none !important;
+  }
+
+  .pay-marquee-viewport.is-overflowing .pay-marquee-track {
+    animation: none !important;
+    transform: translateX(0) !important;
+  }
+
   .dot-matrix-caret {
     animation: none !important;
     opacity: 0.92 !important;
   }
 
+  .mono-accent-pill:active,
+  .currency-pill-btn:active,
   .amount-stepper-circle:active,
   .oled-date-pill-trigger:active,
   .partial-accordion-trigger:active,

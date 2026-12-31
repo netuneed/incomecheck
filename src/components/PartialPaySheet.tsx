@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import {
   Check,
   ChevronDown,
@@ -15,15 +15,23 @@ import {
 import { motion, useReducedMotion } from 'motion/react';
 import { Drawer } from 'vaul';
 import type { CopyDictionary } from '../i18n/dictionary';
-import type { ClientItem, EntryItem, ThemeId, ToastKind, UpdateEntryInput } from '../types/finance';
+import type {
+  ClientItem,
+  CurrencyCode,
+  EntryItem,
+  ThemeId,
+  ToastKind,
+  UpdateEntryInput
+} from '../types/finance';
 import { stepAmount } from '../lib/amountStepper';
+import { getDotDisplayNumericEnd } from '../lib/caretMap';
 import {
   buildTelegramHref,
   buildTelHref,
   findMatchingClientByName,
   getEntryDisplayTitle
 } from '../lib/contacts';
-import { formatRubles, getTodayYmd } from '../lib/format';
+import { formatMoney, getCurrencySymbol, getTodayYmd } from '../lib/format';
 import { haptic } from '../lib/nativeBridge';
 import { isPersistentDockOrPortalTarget, shareOrCopyReminder } from '../lib/uiHelpers';
 import { useIsDesktop } from '../lib/useIsDesktop';
@@ -43,6 +51,7 @@ const TACTILE_SPRING = { type: 'spring' as const, stiffness: 460, damping: 24 };
 interface PartialPaySheetProps {
   entry: EntryItem | null;
   theme: ThemeId;
+  currency: CurrencyCode;
   keyboardOpen: boolean;
   clients: ClientItem[];
   dict: CopyDictionary;
@@ -58,6 +67,7 @@ interface PartialPaySheetProps {
 export function PartialPaySheet({
   entry,
   theme,
+  currency,
   keyboardOpen,
   clients,
   dict,
@@ -74,8 +84,17 @@ export function PartialPaySheet({
   const mainAmountInputRef = useRef<HTMLInputElement | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   const partialInputRef = useRef<HTMLInputElement | null>(null);
+  const marqueeViewportRef = useRef<HTMLSpanElement | null>(null);
+  const marqueeTrackRef = useRef<HTMLSpanElement | null>(null);
   const submitLockRef = useRef(false);
   const closePulseTimerRef = useRef<number | null>(null);
+  const currencySymbol = getCurrencySymbol(currency);
+
+  const [marqueeState, setMarqueeState] = useState<{
+    overflowing: boolean;
+    shiftPx: number;
+    durationSec: number;
+  }>({ overflowing: false, shiftPx: 0, durationSec: 8.5 });
 
   // Editable core state (single minimal screen, zero Оплата | Изменить tabs)
   const [clientName, setClientName] = useState('');
@@ -166,7 +185,7 @@ export function PartialPaySheet({
 
   const ctaLabel = isPending
     ? payAmountNow > 0
-      ? `${dict.partialConfirm} ${formatRubles(payAmountNow)}`
+      ? `${dict.partialConfirm} ${formatMoney(payAmountNow, currency)}`
       : dict.partialConfirm
     : dict.entrySaveChanges;
 
@@ -337,7 +356,7 @@ export function PartialPaySheet({
     if (!entry) return;
     const name = clientName.trim() || linkedClient?.name || entry.sender || null;
     const amountForText = parsedMainAmount > 0 ? parsedMainAmount : entry.remainingAmount;
-    const text = dict.clientRemindTemplate(name, formatRubles(amountForText));
+    const text = dict.clientRemindTemplate(name, formatMoney(amountForText, currency));
     const outcome = await shareOrCopyReminder(text, dict.clientRemindAction);
     if (outcome === 'shared') {
       onToast(dict.clientRemindSharedToast, 'success');
@@ -389,9 +408,62 @@ export function PartialPaySheet({
     }
   };
 
-  const mainDotsText = formatDotInputDisplay(mainAmountStr);
-  const caretDisplayIndex = mapRawCaretToDisplayIndex(mainAmountStr, caretRawPos, mainDotsText);
+  const mainDotsText = formatDotInputDisplay(mainAmountStr, currencySymbol);
+  const caretDisplayIndex = mapRawCaretToDisplayIndex(
+    mainAmountStr,
+    caretRawPos,
+    mainDotsText,
+    currencySymbol
+  );
   const displayName = clientName.trim() || initialTitle || dict.entryFallbackTitle;
+
+  useEffect(() => {
+    if (!entry) {
+      setMarqueeState({ overflowing: false, shiftPx: 0, durationSec: 8.5 });
+      return;
+    }
+
+    const measure = () => {
+      const vp = marqueeViewportRef.current;
+      const track = marqueeTrackRef.current;
+      if (!vp || !track) return;
+      const overflow = Math.ceil(track.scrollWidth - vp.clientWidth);
+      if (overflow > 2) {
+        const shiftPx = overflow + 18;
+        const durationSec = Number(Math.max(7.5, Math.min(14, 5.8 + overflow / 26)).toFixed(2));
+        setMarqueeState((prev) =>
+          prev.overflowing && prev.shiftPx === shiftPx && prev.durationSec === durationSec
+            ? prev
+            : { overflowing: true, shiftPx, durationSec }
+        );
+      } else {
+        setMarqueeState((prev) =>
+          !prev.overflowing ? prev : { overflowing: false, shiftPx: 0, durationSec: 8.5 }
+        );
+      }
+    };
+
+    const raf1 = window.requestAnimationFrame(() => {
+      measure();
+    });
+    const timer = window.setTimeout(measure, 260);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    if (ro && marqueeViewportRef.current) ro.observe(marqueeViewportRef.current);
+    if (ro && marqueeTrackRef.current) ro.observe(marqueeTrackRef.current);
+
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      window.clearTimeout(timer);
+      ro?.disconnect();
+    };
+  }, [entry, displayName, dateStr]);
+
+  const marqueeStyle = marqueeState.overflowing
+    ? ({
+        '--marquee-shift': `-${marqueeState.shiftPx}px`,
+        '--marquee-dur': `${marqueeState.durationSec}s`
+      } as CSSProperties)
+    : undefined;
 
   return (
     <Drawer.Root
@@ -404,9 +476,9 @@ export function PartialPaySheet({
       <Drawer.Portal>
         <Drawer.Overlay className="vaul-overlay" />
         <Drawer.Content
-          className={`vaul-content is-velvet-sheet${
-            isReceivedEntry ? ' is-mode-received' : ' is-mode-pending'
-          }${keyboardOpen ? ' is-keyboard-open' : ''}${!isDesktop ? ' has-unified-cta' : ''}`}
+          className={`vaul-content is-velvet-sheet is-mode-received${
+            keyboardOpen ? ' is-keyboard-open' : ''
+          }${!isDesktop ? ' has-unified-cta' : ''}`}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
           }}
@@ -417,23 +489,9 @@ export function PartialPaySheet({
             if (isPersistentDockOrPortalTarget(e.target)) e.preventDefault();
           }}
         >
-          {/* Pure CSS velvet gradient + subtle breathing + confirm pulse */}
-          <div
-            className={
-              isReceivedEntry ? 'velvet-bg-layer is-received is-visible' : 'velvet-bg-layer is-received'
-            }
-            aria-hidden="true"
-          />
-          <div
-            className={
-              !isReceivedEntry ? 'velvet-bg-layer is-pending is-visible' : 'velvet-bg-layer is-pending'
-            }
-            aria-hidden="true"
-          />
-          <div
-            className={`velvet-breathe-layer${isReceivedEntry ? ' is-received' : ' is-pending'}`}
-            aria-hidden="true"
-          />
+          {/* Always-green velvety circular Veri gradient */}
+          <div className="velvet-bg-layer is-received is-visible" aria-hidden="true" />
+          <div className="velvet-breathe-layer is-received" aria-hidden="true" />
           <div
             className={`velvet-pulse-layer${confirmPulsing ? ' is-pulsing' : ''}`}
             aria-hidden="true"
@@ -444,38 +502,50 @@ export function PartialPaySheet({
 
             {entry ? (
               <>
-                {/* Ultra-minimal Header: Bold Client Name + quiet 12px Pencil + Date Pill + Delete/Close */}
+                {/* Single-row header: [Client Name (smart marquee) + quiet 12px Pencil] | [Date Pill] | [Trash2] | [X] */}
                 <div className="sheet-header-fixed velvet-sheet-header">
                   <div className="pay-minimal-head">
-                    <div className="pay-minimal-head-left">
-                      <button
-                        type="button"
-                        className="pay-client-name-btn"
-                        aria-label={dict.editClientNameAria}
-                        onClick={() => {
-                          haptic('tap');
-                          setEditingName((v) => {
-                            const next = !v;
-                            if (next) {
-                              window.setTimeout(() => {
-                                nameInputRef.current?.focus({ preventScroll: true });
-                              }, 40);
-                            }
-                            return next;
-                          });
-                        }}
+                    <button
+                      type="button"
+                      className="pay-client-name-btn"
+                      aria-label={dict.editClientNameAria}
+                      onClick={() => {
+                        haptic('tap');
+                        setEditingName((v) => {
+                          const next = !v;
+                          if (next) {
+                            window.setTimeout(() => {
+                              nameInputRef.current?.focus({ preventScroll: true });
+                            }, 40);
+                          }
+                          return next;
+                        });
+                      }}
+                    >
+                      <span
+                        ref={marqueeViewportRef}
+                        className={
+                          marqueeState.overflowing
+                            ? 'pay-marquee-viewport is-overflowing'
+                            : 'pay-marquee-viewport'
+                        }
+                        style={marqueeStyle}
                       >
-                        <Drawer.Title className="sheet-title pay-client-title">
-                          {displayName}
+                        <Drawer.Title asChild>
+                          <span ref={marqueeTrackRef} className="sheet-title pay-client-title pay-marquee-track">
+                            {displayName}
+                          </span>
                         </Drawer.Title>
-                        <Pencil
-                          size={12}
-                          strokeWidth={2}
-                          className="pay-client-pencil"
-                          aria-hidden="true"
-                        />
-                      </button>
+                      </span>
+                      <Pencil
+                        size={12}
+                        strokeWidth={2}
+                        className="pay-client-pencil"
+                        aria-hidden="true"
+                      />
+                    </button>
 
+                    <div className="pay-minimal-head-right">
                       <OledDatePicker
                         value={dateStr}
                         onChange={setDateStr}
@@ -484,15 +554,13 @@ export function PartialPaySheet({
                         ariaLabel={dict.editEntryDateAria}
                         variant="pill"
                       />
-                    </div>
 
-                    <div className="pay-minimal-head-right">
                       <button
                         type="button"
                         className={
                           confirmDelete
-                            ? 'sheet-close-btn is-velvet-close is-delete-confirm'
-                            : 'sheet-close-btn is-velvet-close is-quiet-delete'
+                            ? 'sheet-close-btn is-velvet-close is-pay-head-btn is-delete-confirm'
+                            : 'sheet-close-btn is-velvet-close is-pay-head-btn'
                         }
                         disabled={submitting}
                         onClick={() => void handleDelete()}
@@ -502,13 +570,14 @@ export function PartialPaySheet({
                       >
                         <Trash2 size={15} strokeWidth={2} aria-hidden="true" />
                       </button>
+
                       <button
                         type="button"
-                        className="sheet-close-btn is-velvet-close"
+                        className="sheet-close-btn is-velvet-close is-pay-head-btn"
                         onClick={onClose}
                         aria-label={dict.closeLabel}
                       >
-                        <X size={18} strokeWidth={2.1} aria-hidden="true" />
+                        <X size={17} strokeWidth={2.1} aria-hidden="true" />
                       </button>
                     </div>
                   </div>
@@ -575,7 +644,7 @@ export function PartialPaySheet({
                           className="velvet-amount-display"
                           onClick={() => mainAmountInputRef.current?.focus({ preventScroll: true })}
                         >
-                          {theme === 'aura' ? (
+                          {theme !== 'swiss' ? (
                             <DotMatrixText
                               text={mainDotsText}
                               className={
@@ -620,14 +689,13 @@ export function PartialPaySheet({
                                   1,
                                   Math.max(0, (e.clientX - rect.left) / rect.width)
                                 );
-                                const numericEnd = mainDotsText.endsWith(' ₽')
-                                  ? mainDotsText.length - 2
-                                  : mainDotsText.length;
+                                const numericEnd = getDotDisplayNumericEnd(mainDotsText);
                                 const approxDispIdx = Math.round(ratio * numericEnd);
                                 const rawIdx = mapDisplayIndexToRawIndex(
                                   mainAmountStr,
                                   approxDispIdx,
-                                  mainDotsText
+                                  mainDotsText,
+                                  currencySymbol
                                 );
                                 window.requestAnimationFrame(() => {
                                   try {
@@ -665,8 +733,8 @@ export function PartialPaySheet({
                       {isPending && entry.paidAmount > 0 ? (
                         <p className="velvet-pay-subtitle tabular">
                           {dict.entryPaidProgress(
-                            formatRubles(entry.paidAmount),
-                            formatRubles(entry.amount)
+                            formatMoney(entry.paidAmount, currency),
+                            formatMoney(entry.amount, currency)
                           )}
                         </p>
                       ) : null}
@@ -730,14 +798,16 @@ export function PartialPaySheet({
                                   }}
                                 />
                                 <span className="partial-input-currency" aria-hidden="true">
-                                  ₽
+                                  {currencySymbol}
                                 </span>
                               </div>
 
                               <p className="partial-remaining-line tabular" aria-live="polite">
                                 {partialRemaining <= 0
                                   ? dict.partialFullCloseText
-                                  : dict.partialRemainingText(formatRubles(partialRemaining))}
+                                  : dict.partialRemainingText(
+                                      formatMoney(partialRemaining, currency)
+                                    )}
                               </p>
                             </div>
                           </div>

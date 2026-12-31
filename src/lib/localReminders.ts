@@ -1,8 +1,8 @@
 import type { LocalNotificationSchema } from '@capacitor/local-notifications';
 import type { CopyDictionary } from '../i18n/dictionary';
-import type { DashboardPayload, NotificationPrefs } from '../types/finance';
+import type { CurrencyCode, DashboardPayload, NotificationPrefs } from '../types/finance';
 import { getEntryDisplayTitle } from './contacts';
-import { clampBillingDay, formatRubles } from './format';
+import { clampBillingDay, formatMoney } from './format';
 import {
   NOTIFICATION_CHANNEL_ID,
   NOTIFICATION_ICON_COLOR,
@@ -158,9 +158,15 @@ export async function clearLocalReminders(): Promise<void> {
 export async function syncLocalReminders(
   dashboard: DashboardPayload,
   rawPrefs?: NotificationPrefs,
-  options: { requestPermission?: boolean; forceReschedule?: boolean; dict?: CopyDictionary } = {}
+  options: {
+    requestPermission?: boolean;
+    forceReschedule?: boolean;
+    dict?: CopyDictionary;
+    currency?: CurrencyCode;
+  } = {}
 ): Promise<{ scheduled: number; permission: string }> {
   const prefs = normalizeNotificationPrefs(rawPrefs);
+  const currency = options.currency ?? 'RUB';
   const localEnabled = prefs.channel === 'app' || prefs.channel === 'both';
 
   if (!isNativePlatform()) {
@@ -195,9 +201,10 @@ export async function syncLocalReminders(
         }
         const label = getEntryDisplayTitle(entry, options.dict?.entryFallbackTitle ?? 'Оплата');
         const notifTitle = options.dict?.notifEntryTitle ?? 'IncomeCheck - Выплата';
+        const amountFmt = formatMoney(entry.remainingAmount, currency);
         const notifBody = options.dict
-          ? options.dict.notifEntryBody(label, formatRubles(entry.remainingAmount))
-          : `Сегодня проверить: ${label} - ${formatRubles(entry.remainingAmount)}`;
+          ? options.dict.notifEntryBody(label, amountFmt)
+          : `Сегодня проверить: ${label} - ${amountFmt}`;
         candidates.push({
           atMs: fireAt.getTime(),
           schema: {
@@ -222,9 +229,10 @@ export async function syncLocalReminders(
         const fireMonth = `${fireAt.getFullYear()}-${String(fireAt.getMonth() + 1).padStart(2, '0')}`;
         const displayDay = clampBillingDay(expense.billingDay, fireMonth);
         const notifTitle = options.dict?.notifExpenseTitle ?? 'IncomeCheck - Расходники';
+        const amountFmt = formatMoney(expense.amount, currency);
         const notifBody = options.dict
-          ? options.dict.notifExpenseBody(expense.name, formatRubles(expense.amount), displayDay)
-          : `${expense.name} - ${formatRubles(expense.amount)} (${displayDay}-е число)`;
+          ? options.dict.notifExpenseBody(expense.name, amountFmt, displayDay)
+          : `${expense.name} - ${amountFmt} (${displayDay}-е число)`;
         candidates.push({
           atMs: fireAt.getTime(),
           schema: {

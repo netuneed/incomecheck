@@ -437,6 +437,6 @@ test('v0.9.4 polish: Idempotency-Key deduplication, Telegram relay client/worker
     assert.ok(html.includes('is-kb-nav'), '/delete-account must track keyboard navigation separately');
     assert.ok(html.includes('inFlight'), '/delete-account form must guard against double submit');
     assert.ok(html.includes('font-size: 16px'), '/delete-account inputs must use >= 16px font-size');
-    assert.ok(html.includes('v0.9.6'), '/delete-account footer must show v0.9.6');
+    assert.ok(html.includes('v0.9.7'), '/delete-account footer must show v0.9.7');
   });
 });

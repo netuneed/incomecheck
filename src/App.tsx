@@ -28,7 +28,7 @@ import {
 } from './lib/api';
 import { checkForAppUpdate, IS_PLAY_FLAVOR, type AppUpdateInfo } from './lib/appUpdates';
 import { findMatchingClientByName, getEntryDisplayTitle, normalizeClientKey } from './lib/contacts';
-import { formatRubles, getTodayYmd, shiftMonth } from './lib/format';
+import { formatMoney, getTodayYmd, shiftMonth } from './lib/format';
 import {
   DEFAULT_NOTIFICATION_PREFS,
   clearLocalReminders,
@@ -45,8 +45,15 @@ import {
   registerNativeBackHandler,
   setHapticMode,
   subscribeNativeAppResume,
-  subscribeNativeNetwork
+  subscribeNativeNetwork,
+  syncNativeStatusBarStyle
 } from './lib/nativeBridge';
+import {
+  getDocumentThemeColor,
+  normalizeUserPrefs,
+  PREFS_STORAGE_KEY,
+  resolveLangMode
+} from './lib/preferences';
 import { dispatchAndroidBackStack } from './lib/androidBackStack';
 import { useIsDesktop } from './lib/useIsDesktop';
 import { trackAnonymousEvent } from './lib/telemetry';
@@ -81,7 +88,6 @@ import type {
   EntitlementsFlags,
   EntryItem,
   ExpenseItem,
-  HapticMode,
   NotificationPrefs,
   OfflineOp,
   RegistrationMode,
@@ -99,6 +105,7 @@ import { HeaderBar } from './components/HeaderBar';
 import { HeroBalance, type HeroWavePulse } from './components/HeroBalance';
 import { ExpensesCard } from './components/ExpensesCard';
 import { WaitingListCard } from './components/WaitingListCard';
+import { WaitingSheet } from './components/WaitingSheet';
 import { HistoryView } from './components/HistoryView';
 import { ClientsView } from './components/ClientsView';
 import { BottomDock, type UnifiedPrimaryCta } from './components/BottomDock';
@@ -113,43 +120,23 @@ import { ContactPickerDisclaimerSheet } from './components/ContactPickerDisclaim
 import { DeleteAccountSheet } from './components/DeleteAccountSheet';
 import { TopToast, type TopToastData } from './components/TopToast';
 
-const PREFS_STORAGE_KEY = 'incomecheck_prefs_v1';
-
 function loadPrefs(): UserPrefs {
   const storedHaptic = getHapticMode();
+  let parsed: Record<string, unknown> | null = null;
   try {
     const raw = window.localStorage.getItem(PREFS_STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as Partial<UserPrefs>;
-      const anim =
-        parsed.heroAnimation === 'aurora' ||
-        parsed.heroAnimation === 'silk' ||
-        parsed.heroAnimation === 'off'
-          ? parsed.heroAnimation
-          : 'waves';
-      const haptics: HapticMode =
-        parsed.haptics === 'off' || parsed.haptics === 'soft' || parsed.haptics === 'strong'
-          ? parsed.haptics
-          : storedHaptic;
-      setHapticMode(haptics);
-      return {
-        theme: parsed.theme === 'swiss' ? 'swiss' : 'aura',
-        auraPalette: parsed.auraPalette === 'semantic' ? 'semantic' : 'original',
-        lang: parsed.lang === 'ru' || parsed.lang === 'en' ? parsed.lang : 'hybrid',
-        heroAnimation: anim,
-        haptics
-      };
+      const json = JSON.parse(raw);
+      if (json && typeof json === 'object') {
+        parsed = json as Record<string, unknown>;
+      }
     }
   } catch {
     // ignore storage errors
   }
-  return {
-    theme: 'aura',
-    auraPalette: 'original',
-    lang: 'hybrid',
-    heroAnimation: 'waves',
-    haptics: storedHaptic
-  };
+  const normalized = normalizeUserPrefs(parsed, { storedHaptic });
+  setHapticMode(normalized.haptics);
+  return normalized;
 }
 
 function readInviteFromUrl(): string {
@@ -245,6 +232,7 @@ export function App() {
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [expensesOpen, setExpensesOpen] = useState(false);
+  const [waitingOpen, setWaitingOpen] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [topMonthMenuOpen, setTopMonthMenuOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
@@ -290,19 +278,28 @@ export function App() {
 
   const toastTimerRef = useRef<number | null>(null);
   const syncInFlightRef = useRef(false);
-  const dict = DICTIONARIES[prefs.lang];
+  const resolvedLang = resolveLangMode(prefs.lang);
+  const dict = DICTIONARIES[resolvedLang];
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', prefs.theme);
-    document.documentElement.setAttribute('data-aura-palette', prefs.auraPalette);
-    document.documentElement.lang = prefs.lang === 'en' ? 'en' : 'ru';
+    const root = document.documentElement;
+    root.setAttribute('data-theme', prefs.theme);
+    root.setAttribute('data-aura-palette', prefs.auraPalette);
+    root.setAttribute('data-mono-accent', prefs.monoAccent);
+    root.setAttribute('data-corners', prefs.corners);
+    root.lang = resolvedLang === 'en' ? 'en' : 'ru';
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', getDocumentThemeColor(prefs.theme));
+    }
+    void syncNativeStatusBarStyle(prefs.theme);
     setHapticMode(prefs.haptics);
     try {
       window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
     } catch {
       // ignore storage errors
     }
-  }, [prefs]);
+  }, [prefs, resolvedLang]);
 
   const dismissToast = useCallback(() => {
     setToast(null);
@@ -605,6 +602,11 @@ export function App() {
         haptic('tap');
         return true;
       }
+      if (waitingOpen) {
+        setWaitingOpen(false);
+        haptic('tap');
+        return true;
+      }
       if (calendarOpen) {
         setCalendarOpen(false);
         haptic('tap');
@@ -631,7 +633,8 @@ export function App() {
     expensesOpen,
     partialEntry,
     settingsOpen,
-    topMonthMenuOpen
+    topMonthMenuOpen,
+    waitingOpen
   ]);
 
   // Anonymous daily app_open counter (opt-out in Settings, zero PII) + Direct APK update check
@@ -674,11 +677,11 @@ export function App() {
     };
   }, [authUser]);
 
-  // Keep local Android reminders in sync whenever entries, expenses, or notification prefs change
+  // Keep local Android reminders in sync whenever entries, expenses, currency, or notification prefs change
   useEffect(() => {
     if (!authUser || pinLocked || !dashboard) return;
-    void syncLocalReminders(dashboard, notifPrefs, { dict });
-  }, [authUser, dashboard, dict, notifPrefs, pinLocked]);
+    void syncLocalReminders(dashboard, notifPrefs, { dict, currency: prefs.currency });
+  }, [authUser, dashboard, dict, notifPrefs, pinLocked, prefs.currency]);
 
   useEffect(() => {
     if (!authUser || pinLocked) return;
@@ -761,6 +764,7 @@ export function App() {
     setOutboxCount(0);
     setSettingsOpen(false);
     setExpensesOpen(false);
+    setWaitingOpen(false);
     setAddOpen(false);
     setDeleteAccountOpen(false);
     setPartialEntry(null);
@@ -784,6 +788,7 @@ export function App() {
       setOutboxCount(0);
       setSettingsOpen(false);
       setExpensesOpen(false);
+      setWaitingOpen(false);
       setCalendarOpen(false);
       setAddOpen(false);
       setDeleteAccountOpen(false);
@@ -813,7 +818,8 @@ export function App() {
         void syncLocalReminders(dashboard, next, {
           requestPermission: wantsLocal,
           forceReschedule: true,
-          dict
+          dict,
+          currency: prefs.currency
         });
       }
 
@@ -831,7 +837,7 @@ export function App() {
         }
       }
     },
-    [authUser, dashboard, dict, handleSessionExpired, notifPrefs]
+    [authUser, dashboard, dict, handleSessionExpired, notifPrefs, prefs.currency]
   );
 
   const handleMarkReceived = useCallback(
@@ -862,7 +868,7 @@ export function App() {
         haptic('confirm');
         trackAnonymousEvent('entry_received');
         showToast({
-          message: dict.receivedToast(label, formatRubles(entry.remainingAmount)),
+          message: dict.receivedToast(label, formatMoney(entry.remainingAmount, prefs.currency)),
           undoActionId: res.actionId
         });
       } catch (err) {
@@ -884,6 +890,7 @@ export function App() {
       dict,
       handleSessionExpired,
       loadDashboard,
+      prefs.currency,
       queueOfflineAction,
       releaseEntryBusy,
       selectedMonth,
@@ -922,6 +929,7 @@ export function App() {
     setTopMonthMenuOpen(false);
     setAddOpen(false);
     setExpensesOpen(false);
+    setWaitingOpen(false);
     setPartialEntry(null);
     setCalendarOpen(false);
     setSettingsOpen(false);
@@ -961,7 +969,7 @@ export function App() {
         const isPartialPayment = paidAmount < entry.remainingAmount - 0.01;
         haptic(isPartialPayment ? 'double' : 'confirm');
         showToast({
-          message: dict.receivedToast(label, formatRubles(paidAmount)),
+          message: dict.receivedToast(label, formatMoney(paidAmount, prefs.currency)),
           undoActionId: res.actionId
         });
       } catch (err) {
@@ -985,6 +993,7 @@ export function App() {
       dict,
       handleSessionExpired,
       loadDashboard,
+      prefs.currency,
       queueOfflineAction,
       releaseEntryBusy,
       selectedMonth,
@@ -1394,7 +1403,7 @@ export function App() {
         haptic('confirm');
         trackAnonymousEvent('entry_created');
         showToast({
-          message: dict.addedToast(label, formatRubles(input.amount)),
+          message: dict.addedToast(label, formatMoney(input.amount, prefs.currency)),
           undoActionId: res.actionId
         });
       } catch (err) {
@@ -1410,7 +1419,16 @@ export function App() {
         throw err;
       }
     },
-    [authUser, dict, handleSessionExpired, loadDashboard, queueOfflineAction, selectedMonth, showToast]
+    [
+      authUser,
+      dict,
+      handleSessionExpired,
+      loadDashboard,
+      prefs.currency,
+      queueOfflineAction,
+      selectedMonth,
+      showToast
+    ]
   );
 
   const handleCreateClient = useCallback(
@@ -1555,6 +1573,7 @@ export function App() {
   const anyBottomSheetOpen =
     settingsOpen ||
     expensesOpen ||
+    waitingOpen ||
     calendarOpen ||
     addOpen ||
     clientsSheetOpen ||
@@ -1575,7 +1594,7 @@ export function App() {
     setAddOpen(true);
   };
 
-  const hasSheetManagedCta = addOpen || Boolean(partialEntry) || expensesOpen;
+  const hasSheetManagedCta = addOpen || Boolean(partialEntry) || expensesOpen || waitingOpen;
   const hideUnifiedCta =
     settingsOpen ||
     calendarOpen ||
@@ -1630,7 +1649,14 @@ export function App() {
       ) : null}
 
       <div className="app-viewport has-desktop-sidebar">
-        {isScrollListView ? <div className="history-top-aura" aria-hidden="true" /> : null}
+        {isScrollListView ? (
+          <div
+            className={
+              activeTab === 'clients' ? 'history-top-aura is-clients-aura' : 'history-top-aura'
+            }
+            aria-hidden="true"
+          />
+        ) : null}
         <main
           className={`app-frame${showOfflinePill ? ' has-offline-pill' : ''}${isScrollListView ? ' is-history-view' : ''}`}
         >
@@ -1750,7 +1776,9 @@ export function App() {
                   receivedTotal={dashboard?.receivedTotal ?? 0}
                   pendingTotal={dashboard?.pendingTotal ?? 0}
                   theme={prefs.theme}
-                  heroAnimation={prefs.heroAnimation}
+                  auraPalette={prefs.auraPalette}
+                  monoAccent={prefs.monoAccent}
+                  currency={prefs.currency}
                   dict={dict}
                   externalPulse={heroPulse}
                   paused={anyOverlayOpen}
@@ -1767,10 +1795,9 @@ export function App() {
                     transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
                   >
                     <ExpensesCard
-                      month={selectedMonth}
                       expensesTotal={dashboard?.expensesTotal ?? 0}
                       afterExpenses={dashboard?.afterExpenses ?? 0}
-                      nextExpense={dashboard?.nextExpense ?? null}
+                      currency={prefs.currency}
                       dict={dict}
                       onOpenExpenses={() => setExpensesOpen(true)}
                       onWavePulse={(relX) => triggerHeroPulse(1.0, relX)}
@@ -1780,6 +1807,7 @@ export function App() {
                       entries={dashboard?.pendingEntries ?? []}
                       pendingTotal={dashboard?.pendingTotal ?? 0}
                       today={dashboard?.today ?? todayYmd}
+                      currency={prefs.currency}
                       busyEntryIds={busyEntryIds}
                       dict={dict}
                       onMarkReceived={(entry) => {
@@ -1787,6 +1815,7 @@ export function App() {
                         void handleMarkReceived(entry);
                       }}
                       onOpenPartial={(entry) => setPartialEntry(entry)}
+                      onOpenWaitingSheet={() => setWaitingOpen(true)}
                       onWavePulse={(relX) => triggerHeroPulse(1.15, relX)}
                     />
                   </motion.div>
@@ -1803,6 +1832,7 @@ export function App() {
                       receivedTotal={dashboard?.receivedTotal ?? 0}
                       selectedMonth={selectedMonth}
                       theme={prefs.theme}
+                      currency={prefs.currency}
                       isDesktop={isDesktop}
                       dict={dict}
                       onSelectEntry={(entry) => setPartialEntry(entry)}
@@ -1822,6 +1852,7 @@ export function App() {
                       clients={clients}
                       pendingEntries={dashboard?.pendingEntries ?? []}
                       receivedEntries={dashboard?.receivedEntries ?? []}
+                      currency={prefs.currency}
                       isOnline={isOnline}
                       isDesktop={isDesktop}
                       keyboardOpen={keyboardOpen}
@@ -1941,6 +1972,7 @@ export function App() {
         open={expensesOpen}
         month={selectedMonth}
         theme={prefs.theme}
+        currency={prefs.currency}
         expenses={dashboard?.expenses ?? []}
         expensesTotal={dashboard?.expensesTotal ?? 0}
         busyExpenseIds={busyExpenseIds}
@@ -1952,6 +1984,26 @@ export function App() {
         onDeleteExpense={handleDeleteExpense}
         onPrimaryCtaChange={setSheetPrimaryCta}
         onClose={() => setExpensesOpen(false)}
+      />
+
+      <WaitingSheet
+        open={waitingOpen}
+        theme={prefs.theme}
+        currency={prefs.currency}
+        today={dashboard?.today ?? todayYmd}
+        entries={dashboard?.pendingEntries ?? []}
+        pendingTotal={dashboard?.pendingTotal ?? 0}
+        busyEntryIds={busyEntryIds}
+        keyboardOpen={keyboardOpen}
+        dict={dict}
+        onMarkReceived={(entry) => {
+          triggerHeroPulse(1.45, 0.78);
+          void handleMarkReceived(entry);
+        }}
+        onSelectEntry={(entry) => setPartialEntry(entry)}
+        onAddDebt={openQuickAddDefault}
+        onPrimaryCtaChange={setSheetPrimaryCta}
+        onClose={() => setWaitingOpen(false)}
       />
 
       <CalendarSheet
@@ -1973,6 +2025,7 @@ export function App() {
       <QuickAddSheet
         open={addOpen}
         theme={prefs.theme}
+        currency={prefs.currency}
         keyboardOpen={keyboardOpen}
         isOnline={isOnline}
         clients={clients}
@@ -1994,6 +2047,7 @@ export function App() {
       <PartialPaySheet
         entry={partialEntry}
         theme={prefs.theme}
+        currency={prefs.currency}
         keyboardOpen={keyboardOpen}
         clients={clients}
         dict={dict}

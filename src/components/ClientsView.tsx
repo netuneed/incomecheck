@@ -28,12 +28,13 @@ import {
   normalizeClientTags,
   normalizeSearchText
 } from '../lib/contacts';
-import { formatRubles, formatShortDate } from '../lib/format';
+import { formatMoney, formatShortDate } from '../lib/format';
 import { haptic, isNativeAndroid } from '../lib/nativeBridge';
 import { isPersistentDockOrPortalTarget, shareOrCopyReminder } from '../lib/uiHelpers';
 import type {
   ClientItem,
   CreateClientInput,
+  CurrencyCode,
   EntryItem,
   ToastKind,
   UpdateClientInput
@@ -63,6 +64,7 @@ interface ClientsViewProps {
   clients: ClientItem[];
   pendingEntries: EntryItem[];
   receivedEntries: EntryItem[];
+  currency: CurrencyCode;
   isOnline: boolean;
   isDesktop: boolean;
   keyboardOpen: boolean;
@@ -83,6 +85,7 @@ export function ClientsView({
   clients,
   pendingEntries,
   receivedEntries,
+  currency,
   isOnline,
   isDesktop,
   keyboardOpen,
@@ -449,7 +452,7 @@ export function ClientsView({
   const handleShareReminder = async (client: ClientItem, pendingSum: number) => {
     const text =
       pendingSum > 0
-        ? dict.clientRemindTemplate(client.name, formatRubles(pendingSum))
+        ? dict.clientRemindTemplate(client.name, formatMoney(pendingSum, currency))
         : dict.clientsRemindCheckinTemplate(client.name);
     const outcome = await shareOrCopyReminder(text, dict.clientRemindAction);
     if (outcome === 'shared') {
@@ -615,7 +618,7 @@ export function ClientsView({
             <>
               <DotSep />
               <span className="clients-hero-pending">
-                {dict.clientsExpectedPrefix} {formatRubles(totalPendingAcrossClients)}
+                {dict.clientsExpectedPrefix} {formatMoney(totalPendingAcrossClients, currency)}
               </span>
             </>
           ) : null}
@@ -790,7 +793,7 @@ export function ClientsView({
                     {stat.pendingCount > 0 ? (
                       <span className="client-card-debt tabular">
                         <span>
-                          {dict.clientsExpectedPrefix} {formatRubles(stat.pendingSum)}
+                          {dict.clientsExpectedPrefix} {formatMoney(stat.pendingSum, currency)}
                         </span>
                         <DotSep />
                         <span>{stat.pendingCount}</span>
@@ -888,7 +891,7 @@ export function ClientsView({
                   {detailPendingEntries.length > 0 ? (
                     <>
                       <span className="client-detail-debt-text">
-                        {dict.clientsExpectedPrefix} {formatRubles(detailPendingSum)}
+                        {dict.clientsExpectedPrefix} {formatMoney(detailPendingSum, currency)}
                       </span>
                       <DotSep />
                       <span>{detailPendingEntries.length}</span>
@@ -902,7 +905,7 @@ export function ClientsView({
                   {detailPendingEntries.length > 0 ? (
                     <>
                       <span className="client-detail-debt-text">
-                        {dict.clientsExpectedPrefix} {formatRubles(detailPendingSum)}
+                        {dict.clientsExpectedPrefix} {formatMoney(detailPendingSum, currency)}
                       </span>
                       <DotSep />
                       <span>{detailPendingEntries.length}</span>
@@ -1036,7 +1039,7 @@ export function ClientsView({
                           <span className="history-meta">{metaParts.join(' / ')}</span>
                         </span>
                         <span className="client-entry-pending-amt tabular">
-                          {formatRubles(entry.remainingAmount)}
+                          {formatMoney(entry.remainingAmount, currency)}
                         </span>
                       </button>
                     </div>
@@ -1071,7 +1074,7 @@ export function ClientsView({
                           <span className="history-meta">{metaParts.join(' / ')}</span>
                         </span>
                         <span className="history-amount tabular">
-                          {formatRubles(entry.amount, { signed: true })}
+                          {formatMoney(entry.amount, currency, { signed: true })}
                         </span>
                       </button>
                     </div>

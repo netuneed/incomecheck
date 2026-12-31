@@ -3,8 +3,14 @@ import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Drawer } from 'vaul';
 import type { CopyDictionary } from '../i18n/dictionary';
-import type { CreateExpenseInput, ExpenseItem, ThemeId, UpdateExpenseInput } from '../types/finance';
-import { formatBillingDayShort, formatRubles } from '../lib/format';
+import type {
+  CreateExpenseInput,
+  CurrencyCode,
+  ExpenseItem,
+  ThemeId,
+  UpdateExpenseInput
+} from '../types/finance';
+import { formatBillingDayShort, formatMoney, getCurrencySymbol } from '../lib/format';
 import { haptic } from '../lib/nativeBridge';
 import { isPersistentDockOrPortalTarget } from '../lib/uiHelpers';
 import { useIsDesktop } from '../lib/useIsDesktop';
@@ -19,6 +25,7 @@ interface ExpensesSheetProps {
   open: boolean;
   month: string;
   theme: ThemeId;
+  currency: CurrencyCode;
   expenses: ExpenseItem[];
   expensesTotal: number;
   busyExpenseIds: ReadonlySet<string>;
@@ -36,6 +43,7 @@ export function ExpensesSheet({
   open,
   month,
   theme,
+  currency,
   expenses,
   expensesTotal,
   busyExpenseIds,
@@ -187,7 +195,8 @@ export function ExpensesSheet({
     }
   };
 
-  const totalLabel = formatRubles(expensesTotal);
+  const currencySymbol = getCurrencySymbol(currency);
+  const totalLabel = formatMoney(expensesTotal, currency);
 
   return (
     <Drawer.Root
@@ -227,7 +236,7 @@ export function ExpensesSheet({
                 {dict.expensesPaidCount(paidCount, expenses.length)}
               </Drawer.Description>
               <div className="expenses-hero-total tabular">
-                {theme === 'aura' ? (
+                {theme !== 'swiss' ? (
                   <DotMatrixText text={totalLabel} className="sheet-dot-amount" shimmer paused={!open} />
                 ) : (
                   <span className="sheet-swiss-amount">{totalLabel}</span>
@@ -263,7 +272,9 @@ export function ExpensesSheet({
 
                   <div className="two-col-grid">
                     <label className="field-group">
-                      <span className="field-label">{dict.expenseAmountLabel}</span>
+                      <span className="field-label">
+                        {dict.expenseAmountLabel(currencySymbol)}
+                      </span>
                       <input
                         type="text"
                         inputMode="decimal"
@@ -379,7 +390,7 @@ export function ExpensesSheet({
                             </span>
                           </span>
                           <span className="expense-check-amount tabular">
-                            {formatRubles(item.amount)}
+                            {formatMoney(item.amount, currency)}
                           </span>
                         </button>
 

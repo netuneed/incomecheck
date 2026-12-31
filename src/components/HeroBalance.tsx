@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import NumberFlow from '@number-flow/react';
 import type { CopyDictionary } from '../i18n/dictionary';
-import type { HeroAnimationMode, ThemeId } from '../types/finance';
+import { getCurrencySymbol } from '../lib/format';
+import type { AuraPaletteId, CurrencyCode, MonoAccentId, ThemeId } from '../types/finance';
 import { DotMatrixAmount } from './DotMatrixText';
 import { HeroAura } from './HeroAura';
 
@@ -15,7 +16,9 @@ interface HeroBalanceProps {
   receivedTotal: number;
   pendingTotal: number;
   theme: ThemeId;
-  heroAnimation: HeroAnimationMode;
+  auraPalette: AuraPaletteId;
+  monoAccent: MonoAccentId;
+  currency: CurrencyCode;
   dict: CopyDictionary;
   externalPulse?: HeroWavePulse;
   paused?: boolean;
@@ -28,13 +31,16 @@ export function HeroBalance({
   receivedTotal,
   pendingTotal,
   theme,
-  heroAnimation,
+  auraPalette,
+  monoAccent,
+  currency,
   dict,
   externalPulse,
   paused = false
 }: HeroBalanceProps) {
   const [wavePulse, setWavePulse] = useState({ seq: 0, energy: 0, x: 0.5 });
   const lastMoveAtRef = useRef(0);
+  const currencySymbol = getCurrencySymbol(currency);
 
   useEffect(() => {
     if (!externalPulse || externalPulse.seq === 0) return;
@@ -69,21 +75,16 @@ export function HeroBalance({
       onPointerMove={handlePointerInteract}
       onPointerDown={handlePointerInteract}
     >
-      {heroAnimation === 'aurora' || heroAnimation === 'silk' ? (
-        <HeroAura
-          mode={heroAnimation}
-          theme={theme}
-          pointerEnergy={wavePulse.energy}
-          pointerX={wavePulse.x}
-          pulseSeq={wavePulse.seq}
-          paused={paused}
-        />
-      ) : null}
-
       <div className="hero-content">
         <h1 className="hero-amount tabular">
-          {theme === 'aura' ? (
-            <DotMatrixAmount value={receivedTotal} className="hero-dot-amount" shimmer paused={paused} />
+          {theme !== 'swiss' ? (
+            <DotMatrixAmount
+              value={receivedTotal}
+              currencySymbol={currencySymbol}
+              className="hero-dot-amount"
+              shimmer
+              paused={paused}
+            />
           ) : (
             <>
               <NumberFlow
@@ -96,7 +97,7 @@ export function HeroBalance({
                 respectMotionPreference
                 className="hero-number-flow"
               />
-              <span>₽</span>
+              <span>{currencySymbol}</span>
             </>
           )}
         </h1>
@@ -111,7 +112,7 @@ export function HeroBalance({
                   locales={dict.locale}
                   format={{ useGrouping: true, maximumFractionDigits: 0 }}
                   prefix="+"
-                  suffix=" ₽"
+                  suffix={` ${currencySymbol}`}
                   spinTiming={HERO_SPIN_TIMING}
                   transformTiming={HERO_TRANSFORM_TIMING}
                   respectMotionPreference
@@ -124,20 +125,17 @@ export function HeroBalance({
         </p>
       </div>
 
-      {heroAnimation === 'waves' ? (
-        <div className="hero-waves-band">
-          <HeroAura
-            mode="waves"
-            theme={theme}
-            pointerEnergy={wavePulse.energy}
-            pointerX={wavePulse.x}
-            pulseSeq={wavePulse.seq}
-            paused={paused}
-          />
-        </div>
-      ) : (
-        <div className="hero-waves-spacer" aria-hidden="true" />
-      )}
+      <div className="hero-waves-band">
+        <HeroAura
+          theme={theme}
+          auraPalette={auraPalette}
+          monoAccent={monoAccent}
+          pointerEnergy={wavePulse.energy}
+          pointerX={wavePulse.x}
+          pulseSeq={wavePulse.seq}
+          paused={paused}
+        />
+      </div>
     </section>
   );
 }

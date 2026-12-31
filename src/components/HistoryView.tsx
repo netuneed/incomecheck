@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Calendar, Clock, Pencil, RotateCcw, Search, Trash2, User, X } from 'lucide-react';
 import type { CopyDictionary } from '../i18n/dictionary';
-import type { EntryItem, ThemeId } from '../types/finance';
+import type { CurrencyCode, EntryItem, ThemeId } from '../types/finance';
 import { getEntryDisplayTitle, normalizeSearchText } from '../lib/contacts';
-import { formatRubles, formatShortDate } from '../lib/format';
+import { formatMoney, formatShortDate, getCurrencySymbol } from '../lib/format';
 import { haptic } from '../lib/nativeBridge';
 import { AuraRipple } from './AuraRipple';
 import { DotMatrixAmount } from './DotMatrixText';
@@ -13,6 +13,7 @@ interface HistoryViewProps {
   receivedTotal: number;
   selectedMonth?: string;
   theme: ThemeId;
+  currency: CurrencyCode;
   isDesktop: boolean;
   dict: CopyDictionary;
   onSelectEntry: (entry: EntryItem) => void;
@@ -33,6 +34,7 @@ export function HistoryView({
   receivedTotal,
   selectedMonth,
   theme,
+  currency,
   isDesktop,
   dict,
   onSelectEntry,
@@ -55,9 +57,10 @@ export function HistoryView({
     setConfirmDeleteId(null);
   }, [selectedId]);
 
+  const currencySymbol = getCurrencySymbol(currency);
   const filteredEntries = useMemo(() => {
     if (!normalizedQuery) return entries;
-    const compactDigits = normalizedQuery.replace(/[\s₽+,-]/g, '');
+    const compactDigits = normalizedQuery.replace(/[\s₽$€₸₴£+,-]/g, '');
     return entries.filter((entry) => {
       const displayTitle = normalizeSearchText(
         getEntryDisplayTitle(entry, dict.entryFallbackTitle)
@@ -66,7 +69,7 @@ export function HistoryView({
       const sender = normalizeSearchText(entry.sender);
       const note = normalizeSearchText(entry.note);
       const amountRaw = String(Math.round(entry.amount));
-      const amountFormatted = normalizeSearchText(formatRubles(entry.amount));
+      const amountFormatted = normalizeSearchText(formatMoney(entry.amount, currency));
       const dateStr = normalizeSearchText(formatShortDate(entry.receivedAt ?? entry.createdAt, dict));
       return (
         displayTitle.includes(normalizedQuery) ||
@@ -78,7 +81,7 @@ export function HistoryView({
         (compactDigits.length > 0 && /^\d+$/.test(compactDigits) && amountRaw.includes(compactDigits))
       );
     });
-  }, [dict, entries, normalizedQuery]);
+  }, [currency, dict, entries, normalizedQuery]);
 
   // Auto-select first entry in desktop split-view
   useEffect(() => {
@@ -114,7 +117,7 @@ export function HistoryView({
           <span>{countText}</span>
           <DotSep />
           <span className="history-hero-sum">
-            {formatRubles(visibleSum, { signed: visibleSum > 0 })}
+            {formatMoney(visibleSum, currency, { signed: visibleSum > 0 })}
           </span>
         </p>
       </div>
@@ -164,7 +167,7 @@ export function HistoryView({
             const parts: string[] = [dateLabel];
             if (entry.sender && entry.sender.trim() !== title) parts.push(entry.sender);
             if (entry.hours && entry.hourlyRate) {
-              const rateFmt = formatRubles(entry.hourlyRate);
+              const rateFmt = formatMoney(entry.hourlyRate, currency);
               parts.push(
                 dict.locale === 'en-US'
                   ? `${entry.hours}h at ${rateFmt}`
@@ -199,7 +202,7 @@ export function HistoryView({
                     <span className="history-meta">{parts.join(' / ')}</span>
                   </span>
                   <span className="history-amount tabular">
-                    {formatRubles(entry.amount, { signed: true })}
+                    {formatMoney(entry.amount, currency, { signed: true })}
                   </span>
                 </button>
               </div>
@@ -247,15 +250,16 @@ export function HistoryView({
               </div>
 
               <div className="desktop-entry-amount-stage">
-                {theme === 'aura' ? (
+                {theme !== 'swiss' ? (
                   <DotMatrixAmount
                     value={selectedEntry.amount}
+                    currencySymbol={currencySymbol}
                     className="desktop-entry-dot-amount"
                     shimmer
                   />
                 ) : (
                   <span className="velvet-swiss-amount tabular">
-                    {formatRubles(selectedEntry.amount, { signed: true })}
+                    {formatMoney(selectedEntry.amount, currency, { signed: true })}
                   </span>
                 )}
               </div>
@@ -289,8 +293,8 @@ export function HistoryView({
                     </span>
                     <span className="desktop-entry-meta-val tabular">
                       {dict.locale === 'en-US'
-                        ? `${selectedEntry.hours}h x ${formatRubles(selectedEntry.hourlyRate)}`
-                        : `${selectedEntry.hours} ч x ${formatRubles(selectedEntry.hourlyRate)}`}
+                        ? `${selectedEntry.hours}h x ${formatMoney(selectedEntry.hourlyRate, currency)}`
+                        : `${selectedEntry.hours} ч x ${formatMoney(selectedEntry.hourlyRate, currency)}`}
                     </span>
                   </div>
                 ) : null}

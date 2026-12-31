@@ -1,7 +1,10 @@
-export type ThemeId = 'aura' | 'swiss';
-export type AuraPaletteId = 'original' | 'semantic';
-export type LangMode = 'hybrid' | 'ru' | 'en';
-export type HeroAnimationMode = 'waves' | 'aurora' | 'silk' | 'off';
+export type ThemeId = 'aura' | 'white' | 'swiss';
+export type AuraPaletteId = 'multi' | 'classic' | 'mono';
+export type MonoAccentId = 'rose' | 'green' | 'cobalt' | 'peach';
+export type CornersMode = 'squircle' | 'round';
+export type LangMode = 'auto' | 'ru' | 'en' | 'ru-en';
+export type ResolvedLangMode = 'ru' | 'en' | 'ru-en';
+export type CurrencyCode = 'RUB' | 'USD' | 'EUR' | 'KZT' | 'UAH' | 'GBP';
 export type HapticMode = 'off' | 'soft' | 'strong';
 export type HapticPattern =
   | 'tap'
@@ -29,8 +32,10 @@ export type RegistrationMode = 'invite' | 'open' | 'closed';
 export interface UserPrefs {
   theme: ThemeId;
   auraPalette: AuraPaletteId;
+  monoAccent: MonoAccentId;
+  corners: CornersMode;
   lang: LangMode;
-  heroAnimation: HeroAnimationMode;
+  currency: CurrencyCode;
   haptics: HapticMode;
 }
 

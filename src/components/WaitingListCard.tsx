@@ -1,10 +1,11 @@
 import { useState, type PointerEvent } from 'react';
+import { ChevronRight } from 'lucide-react';
 import NumberFlow from '@number-flow/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { CopyDictionary } from '../i18n/dictionary';
-import type { EntryItem } from '../types/finance';
+import type { CurrencyCode, EntryItem } from '../types/finance';
 import { getEntryDisplayTitle } from '../lib/contacts';
-import { formatRubles, formatShortDate } from '../lib/format';
+import { formatMoney, formatShortDate, getCurrencySymbol } from '../lib/format';
 import { haptic } from '../lib/nativeBridge';
 import { AuraRipple } from './AuraRipple';
 import { ClickSpark } from './ClickSpark';
@@ -13,10 +14,12 @@ interface WaitingListCardProps {
   entries: EntryItem[];
   pendingTotal: number;
   today: string;
+  currency: CurrencyCode;
   busyEntryIds: ReadonlySet<string>;
   dict: CopyDictionary;
   onMarkReceived: (entry: EntryItem) => void;
   onOpenPartial: (entry: EntryItem) => void;
+  onOpenWaitingSheet: () => void;
   onWavePulse?: (relX: number) => void;
 }
 
@@ -38,14 +41,17 @@ export function WaitingListCard({
   entries,
   pendingTotal,
   today,
+  currency,
   busyEntryIds,
   dict,
   onMarkReceived,
   onOpenPartial,
+  onOpenWaitingSheet,
   onWavePulse
 }: WaitingListCardProps) {
   const prefersReduced = useReducedMotion();
   const [pressing, setPressing] = useState(false);
+  const currencySymbol = getCurrencySymbol(currency);
 
   const updateSpotlight = (e: PointerEvent<HTMLElement>) => {
     const el = e.currentTarget;
@@ -56,7 +62,9 @@ export function WaitingListCard({
 
   return (
     <motion.section
-      className={pressing ? 'waiting-card aura-spotlight-card is-pressing' : 'waiting-card aura-spotlight-card'}
+      className={
+        pressing ? 'waiting-card aura-spotlight-card is-pressing' : 'waiting-card aura-spotlight-card'
+      }
       aria-label={dict.waitingTitle}
       onPointerMove={updateSpotlight}
       onPointerDown={(e) => {
@@ -67,24 +75,37 @@ export function WaitingListCard({
       onPointerCancel={() => setPressing(false)}
       onPointerLeave={() => setPressing(false)}
     >
-      <div className="waiting-header">
+      <button
+        type="button"
+        className="waiting-header waiting-header-btn"
+        aria-label={dict.waitingOpenSheetAria}
+        onClick={() => {
+          haptic('tap');
+          onOpenWaitingSheet();
+        }}
+      >
         <h2 className="card-title-label">{dict.waitingTitle}</h2>
-        <div className="waiting-summary tabular">
-          <span className="waiting-summary-sum">
-            <NumberFlow
-              value={Math.round(pendingTotal)}
-              locales={dict.locale}
-              format={{ useGrouping: true, maximumFractionDigits: 0 }}
-              suffix=" ₽"
-              spinTiming={NUMBER_SPIN_TIMING}
-              transformTiming={NUMBER_TRANSFORM_TIMING}
-              respectMotionPreference
-            />
+        <div className="waiting-header-right">
+          <div className="waiting-summary tabular">
+            <span className="waiting-summary-sum">
+              <NumberFlow
+                value={Math.round(pendingTotal)}
+                locales={dict.locale}
+                format={{ useGrouping: true, maximumFractionDigits: 0 }}
+                suffix={` ${currencySymbol}`}
+                spinTiming={NUMBER_SPIN_TIMING}
+                transformTiming={NUMBER_TRANSFORM_TIMING}
+                respectMotionPreference
+              />
+            </span>
+            <DotSep />
+            <span className="waiting-summary-count">{entries.length}</span>
+          </div>
+          <span className="waiting-expand-pill" aria-hidden="true">
+            <ChevronRight size={14} strokeWidth={2.2} />
           </span>
-          <DotSep />
-          <span className="waiting-summary-count">{entries.length}</span>
         </div>
-      </div>
+      </button>
 
       {entries.length === 0 ? (
         <div className="empty-state">
@@ -150,7 +171,7 @@ export function WaitingListCard({
                       <span className="waiting-row-title">{title}</span>
                       <DotSep />
                       <span className="waiting-row-amount tabular">
-                        {formatRubles(entry.remainingAmount)}
+                        {formatMoney(entry.remainingAmount, currency)}
                       </span>
                     </span>
 
@@ -160,7 +181,7 @@ export function WaitingListCard({
                         <>
                           <DotSep />
                           <span className="tabular">
-                            {dict.entryRemainingOf(formatRubles(entry.amount))}
+                            {dict.entryRemainingOf(formatMoney(entry.amount, currency))}
                           </span>
                         </>
                       ) : null}

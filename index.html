@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru" data-theme="aura" data-aura-palette="original">
+<html lang="ru" data-theme="aura" data-aura-palette="multi" data-mono-accent="rose" data-corners="squircle">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -7,7 +7,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>IncomeCheck</title>
-    <style>html,body{background:#000;color:#fff;margin:0;overscroll-behavior:none}</style>
+    <style>html,body{background:#000;color:#fff;margin:0;overscroll-behavior:none}html[data-theme='white'],html[data-theme='white'] body{background:#F6F6F3;color:#141416}</style>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
@@ -17,11 +17,19 @@
           var saved = localStorage.getItem('incomecheck_prefs_v1');
           if (saved) {
             var parsed = JSON.parse(saved);
-            if (parsed && (parsed.theme === 'aura' || parsed.theme === 'swiss')) {
+            if (parsed && (parsed.theme === 'aura' || parsed.theme === 'white' || parsed.theme === 'swiss')) {
               document.documentElement.setAttribute('data-theme', parsed.theme);
+              var meta = document.querySelector('meta[name="theme-color"]');
+              if (meta) meta.setAttribute('content', parsed.theme === 'white' ? '#F6F6F3' : '#000000');
             }
-            if (parsed && (parsed.auraPalette === 'original' || parsed.auraPalette === 'semantic')) {
+            if (parsed && (parsed.auraPalette === 'multi' || parsed.auraPalette === 'classic' || parsed.auraPalette === 'mono')) {
               document.documentElement.setAttribute('data-aura-palette', parsed.auraPalette);
+            }
+            if (parsed && (parsed.monoAccent === 'rose' || parsed.monoAccent === 'green' || parsed.monoAccent === 'cobalt' || parsed.monoAccent === 'peach')) {
+              document.documentElement.setAttribute('data-mono-accent', parsed.monoAccent);
+            }
+            if (parsed && (parsed.corners === 'squircle' || parsed.corners === 'round')) {
+              document.documentElement.setAttribute('data-corners', parsed.corners);
             }
           }
         } catch (_e) {}

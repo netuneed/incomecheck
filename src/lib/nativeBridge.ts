@@ -175,11 +175,21 @@ export function clearNativeSessionToken(): void {
   }
 }
 
+export async function syncNativeStatusBarStyle(theme: 'aura' | 'white' | 'swiss'): Promise<void> {
+  if (!isNativePlatform()) return;
+  try {
+    await StatusBar.setStyle({ style: theme === 'white' ? Style.Light : Style.Dark });
+  } catch {
+    // ignore if StatusBar plugin unavailable
+  }
+}
+
 export async function initNativeUi(): Promise<void> {
   if (!isNativePlatform()) return;
   try {
     await StatusBar.setOverlaysWebView({ overlay: true });
-    await StatusBar.setStyle({ style: Style.Dark });
+    const currentTheme = document.documentElement.getAttribute('data-theme');
+    await StatusBar.setStyle({ style: currentTheme === 'white' ? Style.Light : Style.Dark });
     const info = await StatusBar.getInfo().catch(() => null);
     if (info && typeof info.height === 'number' && info.height > 0) {
       const currentTop = parseFloat(
@@ -208,7 +218,7 @@ export function hideNativeSplashAfterFirstFrame(): void {
 // ==================== Haptic Feedback Engine ====================
 
 export function getHapticMode(): HapticMode {
-  if (typeof window === 'undefined') return 'soft';
+  if (typeof window === 'undefined') return 'strong';
   try {
     const raw = window.localStorage.getItem(HAPTICS_MODE_STORAGE_KEY);
     if (raw === 'off' || raw === 'soft' || raw === 'strong') {
@@ -217,7 +227,7 @@ export function getHapticMode(): HapticMode {
   } catch {
     // ignore storage errors
   }
-  return 'soft';
+  return 'strong';
 }
 
 export function setHapticMode(mode: HapticMode): void {

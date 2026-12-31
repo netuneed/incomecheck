@@ -1,4 +1,4 @@
-import type { LangMode } from '../types/finance';
+import type { ResolvedLangMode } from '../types/finance.js';
 
 export interface CopyDictionary {
   locale: 'ru-RU' | 'en-US';
@@ -13,10 +13,19 @@ export interface CopyDictionary {
   expectedMorePrefix: string;
   allPaidUp: string;
   expensesTitle: string;
+  netAfterExpensesPrefix: string;
   afterExpensesLabel: string;
   expensesEmptySubtitle: string;
   expensesAllPaidSubtitle: string;
   waitingTitle: string;
+  waitingOpenSheetAria: string;
+  waitingSheetAddDebt: string;
+  waitingSearchPlaceholder: string;
+  waitingSearchEmpty: string;
+  waitingOverdueEmpty: string;
+  waitingFilterAll: string;
+  waitingFilterOverdue: string;
+  waitingFilterByDate: string;
   recordsCount: (n: number) => string;
   markReceived: string;
   partialAction: string;
@@ -39,25 +48,30 @@ export interface CopyDictionary {
   historySearchEmpty: string;
   historyFilteredCount: (shown: number, total: number) => string;
   settingsTitle: string;
+  settingsSectionAppearance: string;
+  settingsSectionNotifications: string;
+  settingsSectionAccount: string;
+  settingsSectionData: string;
   themeLabel: string;
   themeAura: string;
+  themeWhite: string;
   themeSwiss: string;
+  cornersLabel: string;
+  cornersSquircle: string;
+  cornersRound: string;
+  currencyLabel: string;
   languageLabel: string;
-  langHybrid: string;
+  langAuto: string;
   langRu: string;
   langEn: string;
-  animationLabel: string;
-  animWaves: string;
-  animAurora: string;
-  animSilk: string;
-  animOff: string;
+  langRuEn: string;
   expensesSheetTitle: string;
   expensesPaidCount: (paid: number, total: number) => string;
   billingDayLabel: (day: number) => string;
   expenseAddToggle: string;
   expenseNameLabel: string;
   expenseNamePlaceholder: string;
-  expenseAmountLabel: string;
+  expenseAmountLabel: (symbol: string) => string;
   expenseDayLabel: string;
   expenseAddSubmit: string;
   expenseEditAria: (name: string) => string;
@@ -76,14 +90,14 @@ export interface CopyDictionary {
   amountLabel: string;
   amountPlaceholder: string;
   hoursLabel: string;
-  rateLabel: string;
+  rateLabel: (symbol: string) => string;
   sourceLabel: string;
   sourcePresets: readonly string[];
   sourceOtherLabel: string;
   customSourcePlaceholder: string;
   quickAddMoreDetails: string;
   quickAddLessDetails: string;
-  quickAddAmountAria: string;
+  quickAddAmountAria: (symbol: string) => string;
   senderLabel: string;
   senderPlaceholder: string;
   dateLabel: string;
@@ -357,12 +371,19 @@ export interface CopyDictionary {
   desktopSelectClientHint: string;
   desktopSelectEntryHint: string;
   desktopEntryDetailsTitle: string;
-  // v0.9.6: Aura palettes, QuickAdd 1D, Ultra-minimal Pay, Client Tags, PB fixes
+  // v0.9.7: Aura Multi / Classic / Mono palettes, QuickAdd 1D, Ultra-minimal Pay, Client Tags
   auraPaletteLabel: string;
-  auraPaletteOriginal: string;
-  auraPaletteOriginalSub: string;
-  auraPaletteSemantic: string;
-  auraPaletteSemanticSub: string;
+  auraPaletteMulti: string;
+  auraPaletteMultiSub: string;
+  auraPaletteClassic: string;
+  auraPaletteClassicSub: string;
+  auraPaletteMono: string;
+  auraPaletteMonoSub: string;
+  monoAccentLabel: string;
+  monoAccentRose: string;
+  monoAccentGreen: string;
+  monoAccentCobalt: string;
+  monoAccentPeach: string;
   whenExpectPaymentLabel: string;
   senderSearchPlaceholder: string;
   clientAutoCreateHint: (name: string) => string;
@@ -519,11 +540,20 @@ const RU_BASE: CopyDictionary = {
   nextYearAria: 'Следующий год',
   expectedMorePrefix: 'Ожидается еще',
   allPaidUp: 'Ожидаемых выплат нет',
-  expensesTitle: 'Расходники',
+  expensesTitle: 'Расходы',
+  netAfterExpensesPrefix: 'Чистыми:',
   afterExpensesLabel: 'После расходников:',
   expensesEmptySubtitle: 'Без списаний',
   expensesAllPaidSubtitle: 'Все оплачены',
-  waitingTitle: 'Ждут оплаты',
+  waitingTitle: 'Ожидается оплата',
+  waitingOpenSheetAria: 'Открыть список ожидающих оплат',
+  waitingSheetAddDebt: 'Добавить долг',
+  waitingSearchPlaceholder: 'Поиск по клиенту, сумме...',
+  waitingSearchEmpty: 'Ничего не найдено',
+  waitingOverdueEmpty: 'Просроченных долгов нет',
+  waitingFilterAll: 'Все',
+  waitingFilterOverdue: 'Просрочено',
+  waitingFilterByDate: 'По дате',
   recordsCount: ruRecordsPlural,
   markReceived: 'Пришло',
   partialAction: 'Частичная оплата',
@@ -546,25 +576,30 @@ const RU_BASE: CopyDictionary = {
   historySearchEmpty: 'Ничего не найдено',
   historyFilteredCount: (shown, total) => `${shown} из ${total}`,
   settingsTitle: 'Настройки',
+  settingsSectionAppearance: 'Внешний вид',
+  settingsSectionNotifications: 'Уведомления и отклик',
+  settingsSectionAccount: 'Аккаунт и безопасность',
+  settingsSectionData: 'Данные и система',
   themeLabel: 'Тема оформления',
   themeAura: 'Aura Dark',
-  themeSwiss: 'Warm Swiss Dark',
+  themeWhite: 'Светлая',
+  themeSwiss: 'Warm Swiss',
+  cornersLabel: 'Скругления углов',
+  cornersSquircle: 'iOS Squircle',
+  cornersRound: 'Обычные',
+  currencyLabel: 'Валюта',
   languageLabel: 'Язык интерфейса',
-  langHybrid: 'EN / RU',
-  langRu: 'Русский',
-  langEn: 'English',
-  animationLabel: 'Анимация фона',
-  animWaves: 'Waves',
-  animAurora: 'Aurora',
-  animSilk: 'Silk',
-  animOff: 'Выкл',
+  langAuto: 'Авто',
+  langRu: 'RU',
+  langEn: 'EN',
+  langRuEn: 'RU + EN',
   expensesSheetTitle: 'Расходники и подписки',
   expensesPaidCount: (paid, total) => `Оплачено ${paid} из ${total}`,
   billingDayLabel: (day) => `${day}-е число`,
   expenseAddToggle: 'Добавить расходник',
   expenseNameLabel: 'Название',
   expenseNamePlaceholder: 'Интернет, сервер, подписка',
-  expenseAmountLabel: 'Сумма, ₽',
+  expenseAmountLabel: (symbol) => `Сумма, ${symbol}`,
   expenseDayLabel: 'День списания',
   expenseAddSubmit: 'Добавить',
   expenseEditAria: (name) => `Изменить расходник ${name}`,
@@ -583,14 +618,14 @@ const RU_BASE: CopyDictionary = {
   amountLabel: 'Сумма',
   amountPlaceholder: '0',
   hoursLabel: 'Часы',
-  rateLabel: 'Ставка, ₽/ч',
+  rateLabel: (symbol) => `Ставка, ${symbol}/ч`,
   sourceLabel: 'Источник',
   sourcePresets: ['Зарплата', 'Подработка', 'Долг', 'Другое'] as const,
   sourceOtherLabel: 'Другое',
   customSourcePlaceholder: 'Свой источник (Фриланс, Премия...)',
   quickAddMoreDetails: 'Еще детали',
   quickAddLessDetails: 'Скрыть детали',
-  quickAddAmountAria: 'Сумма в рублях',
+  quickAddAmountAria: (symbol) => `Сумма (${symbol})`,
   senderLabel: 'От кого',
   senderPlaceholder: 'Имя или компания',
   dateLabel: 'Дата записи',
@@ -868,11 +903,18 @@ const RU_BASE: CopyDictionary = {
   desktopSelectClientHint: 'Выберите клиента слева, чтобы увидеть контакты, долги и историю чеков.',
   desktopSelectEntryHint: 'Выберите поступление слева, чтобы посмотреть детали или отредактировать запись.',
   desktopEntryDetailsTitle: 'Детали поступления',
-  auraPaletteLabel: 'Палитра Aura',
-  auraPaletteOriginal: 'Оригинал',
-  auraPaletteOriginalSub: 'Сирень + Персик',
-  auraPaletteSemantic: 'Семантика',
-  auraPaletteSemanticSub: 'Эвкалипт / Янтарь / Ягода',
+  auraPaletteLabel: 'Палитра',
+  auraPaletteMulti: 'Aura Multi',
+  auraPaletteMultiSub: 'Veri Spectrum',
+  auraPaletteClassic: 'Aura Classic',
+  auraPaletteClassicSub: 'Сирень + Персик',
+  auraPaletteMono: 'Один цвет',
+  auraPaletteMonoSub: 'Акцент + Волны',
+  monoAccentLabel: 'Оттенок',
+  monoAccentRose: 'Розовый',
+  monoAccentGreen: 'Зеленый',
+  monoAccentCobalt: 'Кобальт',
+  monoAccentPeach: 'Персик',
   whenExpectPaymentLabel: 'Когда ждем оплату',
   senderSearchPlaceholder: 'Поиск или новое имя...',
   clientAutoCreateHint: (name) => `Создастся "${name}"`,
@@ -924,7 +966,7 @@ const RU_BASE: CopyDictionary = {
   errorLicenseCreateGeneric: 'Ошибка создания ключа'
 };
 
-const HYBRID_DICT: CopyDictionary = {
+const RU_EN_DICT: CopyDictionary = {
   ...RU_BASE,
   expensesTitle: 'EXPENSES',
   waitingTitle: 'WAITING FOR PAYMENT',
@@ -943,11 +985,20 @@ const EN_DICT: CopyDictionary = {
   nextYearAria: 'Next year',
   expectedMorePrefix: 'Expected',
   allPaidUp: 'No pending payouts',
-  expensesTitle: 'EXPENSES',
+  expensesTitle: 'Expenses',
+  netAfterExpensesPrefix: 'Net:',
   afterExpensesLabel: 'After expenses:',
   expensesEmptySubtitle: 'No bills yet',
   expensesAllPaidSubtitle: 'All paid',
-  waitingTitle: 'WAITING FOR PAYMENT',
+  waitingTitle: 'Waiting for payment',
+  waitingOpenSheetAria: 'Open waiting for payment list',
+  waitingSheetAddDebt: 'Add debt',
+  waitingSearchPlaceholder: 'Search by client, amount...',
+  waitingSearchEmpty: 'No matching debts',
+  waitingOverdueEmpty: 'No overdue debts',
+  waitingFilterAll: 'All',
+  waitingFilterOverdue: 'Overdue',
+  waitingFilterByDate: 'By date',
   recordsCount: (n) => (n === 1 ? '1 item' : `${n} items`),
   markReceived: 'Received',
   partialAction: 'Partial payment',
@@ -970,25 +1021,30 @@ const EN_DICT: CopyDictionary = {
   historySearchEmpty: 'No matching entries',
   historyFilteredCount: (shown, total) => `${shown} of ${total}`,
   settingsTitle: 'Settings',
+  settingsSectionAppearance: 'Appearance',
+  settingsSectionNotifications: 'Notifications & Haptics',
+  settingsSectionAccount: 'Account & Security',
+  settingsSectionData: 'Data & System',
   themeLabel: 'Theme',
   themeAura: 'Aura Dark',
-  themeSwiss: 'Warm Swiss Dark',
+  themeWhite: 'Light',
+  themeSwiss: 'Warm Swiss',
+  cornersLabel: 'Corner style',
+  cornersSquircle: 'iOS Squircle',
+  cornersRound: 'Round',
+  currencyLabel: 'Currency',
   languageLabel: 'Language',
-  langHybrid: 'EN / RU',
-  langRu: 'Russian',
-  langEn: 'English',
-  animationLabel: 'Background motion',
-  animWaves: 'Waves',
-  animAurora: 'Aurora',
-  animSilk: 'Silk',
-  animOff: 'Off',
+  langAuto: 'Auto',
+  langRu: 'RU',
+  langEn: 'EN',
+  langRuEn: 'RU + EN',
   expensesSheetTitle: 'Expenses & subscriptions',
   expensesPaidCount: (paid, total) => `${paid} of ${total} paid`,
   billingDayLabel: (day) => `Day ${day}`,
   expenseAddToggle: 'Add expense',
   expenseNameLabel: 'Name',
   expenseNamePlaceholder: 'Internet, hosting, subscription',
-  expenseAmountLabel: 'Amount, ₽',
+  expenseAmountLabel: (symbol) => `Amount, ${symbol}`,
   expenseDayLabel: 'Billing day',
   expenseAddSubmit: 'Add',
   expenseEditAria: (name) => `Edit expense ${name}`,
@@ -1007,14 +1063,14 @@ const EN_DICT: CopyDictionary = {
   amountLabel: 'Amount',
   amountPlaceholder: '0',
   hoursLabel: 'Hours',
-  rateLabel: 'Rate, ₽/h',
+  rateLabel: (symbol) => `Rate, ${symbol}/h`,
   sourceLabel: 'Source',
   sourcePresets: ['Salary', 'Side gig', 'Debt', 'Other'] as const,
   sourceOtherLabel: 'Other',
   customSourcePlaceholder: 'Custom source (Freelance, Bonus...)',
   quickAddMoreDetails: 'More details',
   quickAddLessDetails: 'Hide details',
-  quickAddAmountAria: 'Amount in rubles',
+  quickAddAmountAria: (symbol) => `Amount (${symbol})`,
   senderLabel: 'Sender',
   senderPlaceholder: 'Person or company',
   dateLabel: 'Entry date',
@@ -1292,11 +1348,18 @@ const EN_DICT: CopyDictionary = {
   desktopSelectClientHint: 'Select a client on the left to view contacts, pending debts, and paid history.',
   desktopSelectEntryHint: 'Select an entry on the left to inspect details or edit the record.',
   desktopEntryDetailsTitle: 'Receipt details',
-  auraPaletteLabel: 'Aura palette',
-  auraPaletteOriginal: 'Original',
-  auraPaletteOriginalSub: 'Lilac + Peach',
-  auraPaletteSemantic: 'Semantic',
-  auraPaletteSemanticSub: 'Eucalyptus / Amber / Berry',
+  auraPaletteLabel: 'Palette',
+  auraPaletteMulti: 'Aura Multi',
+  auraPaletteMultiSub: 'Veri Spectrum',
+  auraPaletteClassic: 'Aura Classic',
+  auraPaletteClassicSub: 'Lilac + Peach',
+  auraPaletteMono: 'Mono Accent',
+  auraPaletteMonoSub: 'Color + Waves',
+  monoAccentLabel: 'Accent color',
+  monoAccentRose: 'Rose',
+  monoAccentGreen: 'Green',
+  monoAccentCobalt: 'Cobalt',
+  monoAccentPeach: 'Peach',
   whenExpectPaymentLabel: 'When to expect payment',
   senderSearchPlaceholder: 'Search or new name...',
   clientAutoCreateHint: (name) => `Will add "${name}"`,
@@ -1348,8 +1411,8 @@ const EN_DICT: CopyDictionary = {
   errorLicenseCreateGeneric: 'Failed to create key'
 };
 
-export const DICTIONARIES: Record<LangMode, CopyDictionary> = {
-  hybrid: HYBRID_DICT,
+export const DICTIONARIES: Record<ResolvedLangMode, CopyDictionary> = {
+  'ru-en': RU_EN_DICT,
   ru: RU_BASE,
   en: EN_DICT
 };

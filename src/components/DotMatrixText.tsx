@@ -1,307 +1,16 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { getDotDisplayNumericEnd } from '../lib/caretMap';
+import { formatDotAmount, layoutDotMatrix } from '../lib/dotMatrixGlyphs';
 export {
   formatDotInputDisplay,
   mapDisplayIndexToRawIndex,
   mapRawCaretToDisplayIndex
 } from '../lib/caretMap';
+export { DOT_GLYPHS, formatDotAmount, layoutDotMatrix } from '../lib/dotMatrixGlyphs';
 
-const STEP = 10;
 const RADIUS = 3.9;
-const CHAR_GAP = 14;
-const SPACE_WIDTH = 26;
-const GLYPH_ROWS = 7;
-
 const GLINT_DURATION_MS = 1700;
 const GLINT_INTERVAL_MS = 8500;
-
-// Crisp 7-row circular dot-matrix glyphs matching Aura Dark v6 reference
-const GLYPHS: Record<string, readonly string[]> = {
-  '0': [
-    '.###.',
-    '#...#',
-    '#...#',
-    '#...#',
-    '#...#',
-    '#...#',
-    '.###.'
-  ],
-  '1': [
-    '.#.',
-    '##.',
-    '.#.',
-    '.#.',
-    '.#.',
-    '.#.',
-    '###'
-  ],
-  '2': [
-    '.###.',
-    '#...#',
-    '....#',
-    '...#.',
-    '..#..',
-    '.#...',
-    '#####'
-  ],
-  '3': [
-    '.###.',
-    '#...#',
-    '....#',
-    '..##.',
-    '....#',
-    '#...#',
-    '.###.'
-  ],
-  '4': [
-    '...#.',
-    '..##.',
-    '.#.#.',
-    '#..#.',
-    '#####',
-    '...#.',
-    '...#.'
-  ],
-  '5': [
-    '#####',
-    '#....',
-    '####.',
-    '....#',
-    '....#',
-    '#...#',
-    '.###.'
-  ],
-  '6': [
-    '.###.',
-    '#...#',
-    '#....',
-    '####.',
-    '#...#',
-    '#...#',
-    '.###.'
-  ],
-  '7': [
-    '#####',
-    '....#',
-    '...#.',
-    '..#..',
-    '.#...',
-    '.#...',
-    '.#...'
-  ],
-  '8': [
-    '.###.',
-    '#...#',
-    '#...#',
-    '.###.',
-    '#...#',
-    '#...#',
-    '.###.'
-  ],
-  '9': [
-    '.###.',
-    '#...#',
-    '#...#',
-    '.####',
-    '....#',
-    '#...#',
-    '.###.'
-  ],
-  '+': [
-    '.....',
-    '..#..',
-    '..#..',
-    '#####',
-    '..#..',
-    '..#..',
-    '.....'
-  ],
-  '-': [
-    '....',
-    '....',
-    '....',
-    '####',
-    '....',
-    '....',
-    '....'
-  ],
-  '₽': [
-    '.###.',
-    '.#..#',
-    '.#..#',
-    '####.',
-    '.#...',
-    '####.',
-    '.#...'
-  ],
-  '.': [
-    '.',
-    '.',
-    '.',
-    '.',
-    '.',
-    '.',
-    '#'
-  ],
-  ',': [
-    '..',
-    '..',
-    '..',
-    '..',
-    '..',
-    '.#',
-    '#.'
-  ],
-  'I': [
-    '###',
-    '.#.',
-    '.#.',
-    '.#.',
-    '.#.',
-    '.#.',
-    '###'
-  ],
-  'C': [
-    '.###.',
-    '#...#',
-    '#....',
-    '#....',
-    '#....',
-    '#...#',
-    '.###.'
-  ],
-  'n': [
-    '....',
-    '....',
-    '###.',
-    '#..#',
-    '#..#',
-    '#..#',
-    '#..#'
-  ],
-  'c': [
-    '....',
-    '....',
-    '.###',
-    '#...',
-    '#...',
-    '#...',
-    '.###'
-  ],
-  'o': [
-    '....',
-    '....',
-    '.##.',
-    '#..#',
-    '#..#',
-    '#..#',
-    '.##.'
-  ],
-  'm': [
-    '.....',
-    '.....',
-    '##.##',
-    '#.#.#',
-    '#.#.#',
-    '#...#',
-    '#...#'
-  ],
-  'e': [
-    '....',
-    '....',
-    '.##.',
-    '#..#',
-    '####',
-    '#...',
-    '.###'
-  ],
-  'h': [
-    '#...',
-    '#...',
-    '###.',
-    '#..#',
-    '#..#',
-    '#..#',
-    '#..#'
-  ],
-  'k': [
-    '#...',
-    '#...',
-    '#..#',
-    '#.#.',
-    '##..',
-    '#.#.',
-    '#..#'
-  ]
-};
-
-interface DotPoint {
-  cx: number;
-  cy: number;
-}
-
-interface DotMatrixLayout {
-  dots: DotPoint[];
-  width: number;
-  height: number;
-  charBoundaries: number[];
-}
-
-function layoutDotMatrix(text: string): DotMatrixLayout {
-  const dots: DotPoint[] = [];
-  const charBoundaries: number[] = [];
-  let cursorX = 4;
-  const padY = 4;
-  let hasGlyph = false;
-
-  for (let idx = 0; idx < text.length; idx += 1) {
-    const ch = text[idx];
-    if (ch === ' ' || ch === '\u00A0' || ch === '\u202F') {
-      charBoundaries.push(cursorX + 4);
-      cursorX += SPACE_WIDTH;
-      hasGlyph = false;
-      continue;
-    }
-
-    const bitmap = GLYPHS[ch];
-    if (!bitmap) {
-      charBoundaries.push(cursorX);
-      cursorX += SPACE_WIDTH * 0.7;
-      hasGlyph = false;
-      continue;
-    }
-
-    if (hasGlyph) {
-      cursorX += CHAR_GAP;
-    }
-
-    charBoundaries.push(cursorX - (hasGlyph ? CHAR_GAP * 0.48 : 3));
-
-    const cols = bitmap[0]?.length ?? 5;
-    for (let row = 0; row < bitmap.length; row += 1) {
-      const line = bitmap[row];
-      for (let col = 0; col < line.length; col += 1) {
-        if (line[col] === '#') {
-          dots.push({
-            cx: cursorX + col * STEP + STEP / 2,
-            cy: padY + row * STEP + STEP / 2
-          });
-        }
-      }
-    }
-
-    cursorX += cols * STEP;
-    hasGlyph = true;
-  }
-
-  charBoundaries.push(cursorX + 3);
-
-  return {
-    dots,
-    width: Math.max(10, cursorX + 4),
-    height: GLYPH_ROWS * STEP + padY * 2,
-    charBoundaries
-  };
-}
 
 /**
  * Fires a calm champagne glint across the SVG dots once every ~6.8s while visible,
@@ -367,15 +76,6 @@ function usePeriodicDotGlint(enabled: boolean, paused: boolean): {
   return { glintActive, glintCycle, motionPaused };
 }
 
-export function formatDotAmount(value: number): string {
-  const rounded = Math.round(value);
-  const absStr = Math.abs(rounded)
-    .toString()
-    .replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-  const prefix = rounded > 0 ? '+' : rounded < 0 ? '-' : '';
-  return `${prefix}${absStr} ₽`;
-}
-
 interface DotMatrixTextProps {
   text: string;
   className?: string;
@@ -403,7 +103,7 @@ export function DotMatrixText({
   const { glintActive, glintCycle, motionPaused } = usePeriodicDotGlint(shimmer, paused);
   const shimmerId = `dotShimmer_${rawId}_${glintCycle}`;
 
-  const numericEnd = text.endsWith(' ₽') ? text.length - 2 : text.length;
+  const numericEnd = getDotDisplayNumericEnd(text);
   const resolvedCaretIdx =
     caretDisplayIndex !== undefined
       ? Math.min(numericEnd, Math.max(0, caretDisplayIndex))
@@ -459,11 +159,11 @@ export function DotMatrixText({
         {glintActive ? (
           <defs>
             <linearGradient id={shimmerId} x1="-45%" y1="0%" x2="145%" y2="0%">
-              <stop offset="0%" stopColor="#F5F5F8" />
-              <stop offset="36%" stopColor="#FFFFFF" />
-              <stop offset="50%" stopColor="#F0E0B2" />
-              <stop offset="64%" stopColor="#FFFFFF" />
-              <stop offset="100%" stopColor="#F5F5F8" />
+              <stop offset="0%" stopColor="var(--dot-glint-base, #F5F5F8)" />
+              <stop offset="36%" stopColor="var(--dot-glint-mid, #FFFFFF)" />
+              <stop offset="50%" stopColor="var(--dot-glint-peak, #F0E0B2)" />
+              <stop offset="64%" stopColor="var(--dot-glint-mid, #FFFFFF)" />
+              <stop offset="100%" stopColor="var(--dot-glint-base, #F5F5F8)" />
               <animateTransform
                 attributeName="gradientTransform"
                 type="translate"
@@ -496,6 +196,7 @@ export function DotMatrixText({
 
 interface DotMatrixAmountProps {
   value: number;
+  currencySymbol?: string;
   className?: string;
   shimmer?: boolean;
   paused?: boolean;
@@ -503,6 +204,7 @@ interface DotMatrixAmountProps {
 
 export function DotMatrixAmount({
   value,
+  currencySymbol = '₽',
   className,
   shimmer = true,
   paused = false
@@ -552,8 +254,8 @@ export function DotMatrixAmount({
     return () => window.cancelAnimationFrame(rafId);
   }, [target]);
 
-  const visualText = formatDotAmount(displayVal);
-  const accessibleText = formatDotAmount(target);
+  const visualText = formatDotAmount(displayVal, currencySymbol);
+  const accessibleText = formatDotAmount(target, currencySymbol);
   const { dots, width, height } = useMemo(() => layoutDotMatrix(visualText), [visualText]);
   const aspectRatio = width / height;
 
@@ -579,11 +281,11 @@ export function DotMatrixAmount({
         {glintActive ? (
           <defs>
             <linearGradient id={shimmerId} x1="-45%" y1="0%" x2="145%" y2="0%">
-              <stop offset="0%" stopColor="#F5F5F8" />
-              <stop offset="36%" stopColor="#FFFFFF" />
-              <stop offset="50%" stopColor="#F0E0B2" />
-              <stop offset="64%" stopColor="#FFFFFF" />
-              <stop offset="100%" stopColor="#F5F5F8" />
+              <stop offset="0%" stopColor="var(--dot-glint-base, #F5F5F8)" />
+              <stop offset="36%" stopColor="var(--dot-glint-mid, #FFFFFF)" />
+              <stop offset="50%" stopColor="var(--dot-glint-peak, #F0E0B2)" />
+              <stop offset="64%" stopColor="var(--dot-glint-mid, #FFFFFF)" />
+              <stop offset="100%" stopColor="var(--dot-glint-base, #F5F5F8)" />
               <animateTransform
                 attributeName="gradientTransform"
                 type="translate"

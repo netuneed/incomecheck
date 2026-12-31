@@ -55,7 +55,7 @@ export function DesktopSidebar({
             onSelectTab('home');
           }}
         >
-          {theme === 'aura' ? (
+          {theme !== 'swiss' ? (
             <DotMatrixText
               text="IncomeCheck"
               className="desktop-sidebar-dot-brand"

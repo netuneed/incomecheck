@@ -3,14 +3,20 @@ import { BookUser, ChevronDown, Clock, Minus, Plus, Search, X } from 'lucide-rea
 import { motion, useReducedMotion } from 'motion/react';
 import { Drawer } from 'vaul';
 import type { CopyDictionary } from '../i18n/dictionary';
-import type { ClientItem, CreateEntryInput, ThemeId } from '../types/finance';
+import type { ClientItem, CreateEntryInput, CurrencyCode, ThemeId } from '../types/finance';
 import { stepAmount } from '../lib/amountStepper';
+import { getDotDisplayNumericEnd } from '../lib/caretMap';
 import {
   findMatchingClientByName,
   normalizeClientKey,
   normalizeSearchText
 } from '../lib/contacts';
-import { computeQuickExpectedDate, formatRubles, getTodayYmd } from '../lib/format';
+import {
+  computeQuickExpectedDate,
+  formatMoney,
+  getCurrencySymbol,
+  getTodayYmd
+} from '../lib/format';
 import { haptic, isNativeAndroid } from '../lib/nativeBridge';
 import { isPersistentDockOrPortalTarget } from '../lib/uiHelpers';
 import { useIsDesktop } from '../lib/useIsDesktop';
@@ -30,6 +36,7 @@ const TACTILE_SPRING = { type: 'spring' as const, stiffness: 460, damping: 24 };
 interface QuickAddSheetProps {
   open: boolean;
   theme: ThemeId;
+  currency: CurrencyCode;
   keyboardOpen: boolean;
   isOnline: boolean;
   clients: ClientItem[];
@@ -55,6 +62,7 @@ interface ClientSuggestionChip {
 export function QuickAddSheet({
   open,
   theme,
+  currency,
   keyboardOpen,
   isOnline,
   clients,
@@ -73,11 +81,11 @@ export function QuickAddSheet({
   const isDesktop = useIsDesktop();
   const amountInputRef = useRef<HTMLInputElement | null>(null);
   const senderInputRef = useRef<HTMLInputElement | null>(null);
-  const detailsBlockRef = useRef<HTMLDivElement | null>(null);
   const submitLockRef = useRef(false);
   const userInteractedRef = useRef(false);
   const closePulseTimerRef = useRef<number | null>(null);
   const nativeAndroid = isNativeAndroid();
+  const currencySymbol = getCurrencySymbol(currency);
 
   const [status, setStatus] = useState<'pending' | 'received'>('pending');
   const [inputMode, setInputMode] = useState<'amount' | 'hourly'>('amount');
@@ -160,12 +168,13 @@ export function QuickAddSheet({
   const displayedAmountValue =
     inputMode === 'hourly' ? (computedAmount > 0 ? String(computedAmount) : '') : amountStr;
 
-  const formattedDotsText = formatDotInputDisplay(displayedAmountValue);
+  const formattedDotsText = formatDotInputDisplay(displayedAmountValue, currencySymbol);
   const hasEnteredAmount = displayedAmountValue.trim().length > 0 && computedAmount > 0;
   const caretDisplayIndex = mapRawCaretToDisplayIndex(
     displayedAmountValue,
     caretRawPos,
-    formattedDotsText
+    formattedDotsText,
+    currencySymbol
   );
 
   // Popularity-ranked frequent client chips (2 rows, filtered live by "От кого" query)
@@ -219,7 +228,9 @@ export function QuickAddSheet({
 
   const isReceivedMode = status === 'received';
   const ctaLabel =
-    computedAmount > 0 ? `${dict.saveEntry} ${formatRubles(computedAmount)}` : dict.saveEntry;
+    computedAmount > 0
+      ? `${dict.saveEntry} ${formatMoney(computedAmount, currency)}`
+      : dict.saveEntry;
 
   // Register unified mobile primary CTA while QuickAddSheet is open (BUG-04)
   useEffect(() => {
@@ -388,9 +399,9 @@ export function QuickAddSheet({
       <Drawer.Portal>
         <Drawer.Overlay className="vaul-overlay" />
         <Drawer.Content
-          className={`vaul-content is-velvet-sheet${
-            isReceivedMode ? ' is-mode-received' : ' is-mode-pending'
-          }${keyboardOpen ? ' is-keyboard-open' : ''}${!isDesktop ? ' has-unified-cta' : ''}`}
+          className={`vaul-content is-velvet-sheet is-mode-received${
+            keyboardOpen ? ' is-keyboard-open' : ''
+          }${!isDesktop ? ' has-unified-cta' : ''}`}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
           }}
@@ -401,23 +412,9 @@ export function QuickAddSheet({
             if (isPersistentDockOrPortalTarget(e.target)) e.preventDefault();
           }}
         >
-          {/* Pure CSS crossfading velvet gradient layers + lightweight breathing + confirm pulse */}
-          <div
-            className={
-              isReceivedMode ? 'velvet-bg-layer is-received is-visible' : 'velvet-bg-layer is-received'
-            }
-            aria-hidden="true"
-          />
-          <div
-            className={
-              !isReceivedMode ? 'velvet-bg-layer is-pending is-visible' : 'velvet-bg-layer is-pending'
-            }
-            aria-hidden="true"
-          />
-          <div
-            className={`velvet-breathe-layer${isReceivedMode ? ' is-received' : ' is-pending'}`}
-            aria-hidden="true"
-          />
+          {/* Always-green velvety circular Veri gradient (status toggle never changes sheet color) */}
+          <div className="velvet-bg-layer is-received is-visible" aria-hidden="true" />
+          <div className="velvet-breathe-layer is-received" aria-hidden="true" />
           <div
             className={`velvet-pulse-layer${confirmPulsing ? ' is-pulsing' : ''}`}
             aria-hidden="true"
@@ -479,12 +476,8 @@ export function QuickAddSheet({
                 </button>
               </div>
 
-              {/* Pinned adaptive - / + circular steppers + DotMatrix amount (BUG-06: never scrolled/cropped when details open) */}
-              <div
-                className={`velvet-amount-stage${amountFocused ? ' is-focused' : ''}${
-                  detailsOpen ? ' is-compact' : ''
-                }`}
-              >
+              {/* Pinned adaptive - / + circular steppers + DotMatrix amount (steady height, zero jump on details toggle) */}
+              <div className={`velvet-amount-stage${amountFocused ? ' is-focused' : ''}`}>
                 <div className="velvet-amount-stepper-row">
                   <motion.button
                     type="button"
@@ -505,7 +498,7 @@ export function QuickAddSheet({
                       amountInputRef.current?.focus({ preventScroll: true });
                     }}
                   >
-                    {theme === 'aura' ? (
+                    {theme !== 'swiss' ? (
                       <DotMatrixText
                         text={formattedDotsText}
                         className={
@@ -536,7 +529,7 @@ export function QuickAddSheet({
                       inputMode="decimal"
                       enterKeyHint="next"
                       className="velvet-amount-native-input"
-                      aria-label={dict.quickAddAmountAria}
+                      aria-label={dict.quickAddAmountAria(currencySymbol)}
                       placeholder={dict.amountPlaceholder}
                       value={displayedAmountValue}
                       readOnly={inputMode === 'hourly'}
@@ -552,14 +545,13 @@ export function QuickAddSheet({
                         const rect = input.getBoundingClientRect();
                         if (rect.width > 0 && displayedAmountValue.length > 0) {
                           const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-                          const numericEnd = formattedDotsText.endsWith(' ₽')
-                            ? formattedDotsText.length - 2
-                            : formattedDotsText.length;
+                          const numericEnd = getDotDisplayNumericEnd(formattedDotsText);
                           const approxDispIdx = Math.round(ratio * numericEnd);
                           const rawIdx = mapDisplayIndexToRawIndex(
                             displayedAmountValue,
                             approxDispIdx,
-                            formattedDotsText
+                            formattedDotsText,
+                            currencySymbol
                           );
                           window.requestAnimationFrame(() => {
                             try {
@@ -625,7 +617,7 @@ export function QuickAddSheet({
                         whileTap={prefersReduced ? undefined : { scale: 0.95 }}
                         onClick={() => handleQuickAmountChip('5000')}
                       >
-                        5 000 ₽
+                        {formatMoney(5000, currency)}
                       </motion.button>
                       <motion.button
                         type="button"
@@ -637,7 +629,7 @@ export function QuickAddSheet({
                         whileTap={prefersReduced ? undefined : { scale: 0.95 }}
                         onClick={() => handleQuickAmountChip('10000')}
                       >
-                        10 000 ₽
+                        {formatMoney(10000, currency)}
                       </motion.button>
                     </div>
                   </div>
@@ -749,8 +741,8 @@ export function QuickAddSheet({
                   ) : null}
                 </div>
 
-                {/* Smooth CSS Grid Accordion for "Еще детали" (BUG-06 + BUG-08) */}
-                <div className="quick-details-block" ref={detailsBlockRef}>
+                {/* Smooth 1-motion CSS Grid Accordion for "Еще детали" (zero jerky scrollIntoView) */}
+                <div className="quick-details-block">
                   <button
                     type="button"
                     className="quick-details-toggle is-velvet-details-toggle"
@@ -775,14 +767,6 @@ export function QuickAddSheet({
                   <div
                     className="css-grid-collapse"
                     data-open={detailsOpen ? 'true' : 'false'}
-                    onTransitionEnd={(e) => {
-                      if (e.propertyName === 'grid-template-rows' && detailsOpen) {
-                        detailsBlockRef.current?.scrollIntoView({
-                          block: 'nearest',
-                          behavior: prefersReduced ? 'auto' : 'smooth'
-                        });
-                      }
-                    }}
                   >
                     <div className="css-grid-collapse-inner">
                       <div className="quick-details-inner">
@@ -933,7 +917,9 @@ export function QuickAddSheet({
                               />
                             </label>
                             <label className="field-group">
-                              <span className="field-label is-velvet-label">{dict.rateLabel}</span>
+                              <span className="field-label is-velvet-label">
+                                {dict.rateLabel(currencySymbol)}
+                              </span>
                               <input
                                 type="number"
                                 step="any"

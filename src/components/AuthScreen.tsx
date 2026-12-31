@@ -313,9 +313,10 @@ export function AuthScreen({
   };
 
   const langOptions: Array<{ id: LangMode; label: string }> = [
-    { id: 'hybrid', label: dict.langHybrid },
+    { id: 'auto', label: dict.langAuto },
     { id: 'ru', label: dict.langRu },
-    { id: 'en', label: dict.langEn }
+    { id: 'en', label: dict.langEn },
+    { id: 'ru-en', label: dict.langRuEn }
   ];
 
   const switchMode = (nextMode: 'login' | 'register') => {
@@ -326,7 +327,13 @@ export function AuthScreen({
   };
 
   const langBadge =
-    prefs.lang === 'hybrid' ? 'EN / RU' : prefs.lang === 'ru' ? 'RU' : 'EN';
+    prefs.lang === 'auto'
+      ? dict.langAuto
+      : prefs.lang === 'ru-en'
+        ? 'RU + EN'
+        : prefs.lang === 'ru'
+          ? 'RU'
+          : 'EN';
 
   const anyBusy = busy || passkeyBusy || telegramModalOpen;
 
@@ -409,7 +416,7 @@ export function AuthScreen({
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.36, delay: 0.04, ease: STAGE_EASE }}
               >
-                {prefs.theme === 'aura' ? (
+                {prefs.theme !== 'swiss' ? (
                   <DotMatrixText
                     text="IncomeCheck"
                     className="auth-dot-brand"
@@ -430,24 +437,23 @@ export function AuthScreen({
                 <ShinyText text={dict.authSubtitle} />
               </motion.p>
 
-              {prefs.heroAnimation !== 'off' ? (
-                <motion.div
-                  className="hero-waves-band auth-waves-band"
-                  aria-hidden="true"
-                  initial={prefersReduced ? false : { opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ duration: 0.45, delay: 0.14, ease: STAGE_EASE }}
-                >
-                  <HeroAura
-                    mode="waves"
-                    theme={prefs.theme}
-                    pointerEnergy={wavePulse.energy}
-                    pointerX={wavePulse.x}
-                    pulseSeq={wavePulse.seq}
-                    paused={langMenuOpen}
-                  />
-                </motion.div>
-              ) : null}
+              <motion.div
+                className="hero-waves-band auth-waves-band"
+                aria-hidden="true"
+                initial={prefersReduced ? false : { opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.45, delay: 0.14, ease: STAGE_EASE }}
+              >
+                <HeroAura
+                  theme={prefs.theme}
+                  auraPalette={prefs.auraPalette}
+                  monoAccent={prefs.monoAccent}
+                  pointerEnergy={wavePulse.energy}
+                  pointerX={wavePulse.x}
+                  pulseSeq={wavePulse.seq}
+                  paused={langMenuOpen}
+                />
+              </motion.div>
             </section>
 
             <motion.section

@@ -1,6 +1,38 @@
-import type { CopyDictionary } from '../i18n/dictionary';
+import type { CopyDictionary } from '../i18n/dictionary.js';
+import type { CurrencyCode } from '../types/finance.js';
 
 const SPACE_GROUP = /\B(?=(\d{3})+(?!\d))/g;
+
+export interface CurrencyMeta {
+  code: CurrencyCode;
+  symbol: string;
+  labelRu: string;
+  labelEn: string;
+}
+
+export const CURRENCIES: readonly CurrencyMeta[] = [
+  { code: 'RUB', symbol: '₽', labelRu: 'RUB ₽', labelEn: 'RUB ₽' },
+  { code: 'USD', symbol: '$', labelRu: 'USD $', labelEn: 'USD $' },
+  { code: 'EUR', symbol: '€', labelRu: 'EUR €', labelEn: 'EUR €' },
+  { code: 'KZT', symbol: '₸', labelRu: 'KZT ₸', labelEn: 'KZT ₸' },
+  { code: 'UAH', symbol: '₴', labelRu: 'UAH ₴', labelEn: 'UAH ₴' },
+  { code: 'GBP', symbol: '£', labelRu: 'GBP £', labelEn: 'GBP £' }
+] as const;
+
+export const CURRENCY_SYMBOLS: Record<CurrencyCode, string> = {
+  RUB: '₽',
+  USD: '$',
+  EUR: '€',
+  KZT: '₸',
+  UAH: '₴',
+  GBP: '£'
+};
+
+export const ALL_CURRENCY_SYMBOLS_LIST: readonly string[] = ['₽', '$', '€', '₸', '₴', '£'] as const;
+
+export function getCurrencySymbol(currency: CurrencyCode = 'RUB'): string {
+  return CURRENCY_SYMBOLS[currency] ?? '₽';
+}
 
 export function formatNumberGrouped(value: number): string {
   const rounded = Math.round(value);
@@ -9,12 +41,20 @@ export function formatNumberGrouped(value: number): string {
   return rounded < 0 ? `-${grouped}` : grouped;
 }
 
-export function formatRubles(value: number, options?: { signed?: boolean }): string {
+export function formatMoney(
+  value: number,
+  currency: CurrencyCode = 'RUB',
+  options?: { signed?: boolean }
+): string {
   const rounded = Math.round(value);
   const abs = Math.abs(rounded);
   const grouped = String(abs).replace(SPACE_GROUP, ' ');
   const sign = rounded < 0 ? '-' : options?.signed && rounded > 0 ? '+' : '';
-  return `${sign}${grouped} ₽`;
+  return `${sign}${grouped} ${getCurrencySymbol(currency)}`;
+}
+
+export function formatRubles(value: number, options?: { signed?: boolean }): string {
+  return formatMoney(value, 'RUB', options);
 }
 
 export function formatMonthLabel(ym: string, dict: CopyDictionary, currentYear: number): string {

@@ -1,29 +1,36 @@
-export function formatDotInputDisplay(raw: string): string {
+const TRAILING_CURRENCY_RE = /\s[₽$€₸₴£]$/;
+
+export function getDotDisplayNumericEnd(display: string): number {
+  return TRAILING_CURRENCY_RE.test(display) ? display.length - 2 : display.length;
+}
+
+export function formatDotInputDisplay(raw: string, currencySymbol = '₽'): string {
   const cleaned = raw.replace(/\s+/g, '').replace(',', '.');
-  if (!cleaned) return '0 ₽';
+  if (!cleaned) return `0 ${currencySymbol}`;
   const hasDot = cleaned.includes('.');
   const [intRaw, fracRaw = ''] = cleaned.split('.');
   const intDigits = intRaw.replace(/\D/g, '').replace(/^0+(?=\d)/, '') || '0';
   const groupedInt = intDigits.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   if (hasDot) {
     const fracDigits = fracRaw.replace(/\D/g, '').slice(0, 2);
-    return `${groupedInt}.${fracDigits} ₽`;
+    return `${groupedInt}.${fracDigits} ${currencySymbol}`;
   }
-  return `${groupedInt} ₽`;
+  return `${groupedInt} ${currencySymbol}`;
 }
 
 /**
  * Maps an `<input>` selectionStart inside raw numeric text (e.g. `"7000"`)
- * to the exact character boundary index inside formatted DotMatrix text (e.g. `"7 000 ₽"`),
- * accounting for inserted thousands spaces and the trailing `" ₽"`.
+ * to the exact character boundary index inside formatted DotMatrix text (e.g. `"7 000 ₽"` or `"7 000 $"`),
+ * accounting for inserted thousands spaces and the trailing `" <symbol>"`.
  */
 export function mapRawCaretToDisplayIndex(
   raw: string,
   rawSelectionStart: number | null | undefined,
-  formattedText?: string
+  formattedText?: string,
+  currencySymbol = '₽'
 ): number {
-  const display = formattedText ?? formatDotInputDisplay(raw);
-  const numericEnd = display.endsWith(' ₽') ? display.length - 2 : display.length;
+  const display = formattedText ?? formatDotInputDisplay(raw, currencySymbol);
+  const numericEnd = getDotDisplayNumericEnd(display);
   const compact = raw.replace(/\s+/g, '').replace(',', '.');
   if (!compact) return 0;
 
@@ -88,10 +95,11 @@ export function mapRawCaretToDisplayIndex(
 export function mapDisplayIndexToRawIndex(
   raw: string,
   displayIndex: number,
-  formattedText?: string
+  formattedText?: string,
+  currencySymbol = '₽'
 ): number {
-  const display = formattedText ?? formatDotInputDisplay(raw);
-  const numericEnd = display.endsWith(' ₽') ? display.length - 2 : display.length;
+  const display = formattedText ?? formatDotInputDisplay(raw, currencySymbol);
+  const numericEnd = getDotDisplayNumericEnd(display);
   const clampedDisp = Math.min(numericEnd, Math.max(0, displayIndex));
   if (!raw.trim()) return 0;
 

@@ -300,7 +300,7 @@ test('v0.9.6 client tags migration, CRUD, filtering, export, optional source & d
     appVersion: string;
     clients: Array<{ id: string; tags: string[] }>;
   };
-  assert.equal(exportedJson.appVersion, '0.9.6');
+  assert.equal(exportedJson.appVersion, '0.9.7');
   const expClient = exportedJson.clients.find((c) => c.id === createdClient.id);
   assert.deepEqual(expClient?.tags, ['VIP', 'Ретейнер']);
 

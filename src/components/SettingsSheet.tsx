@@ -9,6 +9,7 @@ import {
   Clock,
   Copy,
   Crown,
+  Database,
   Download,
   ExternalLink,
   FileSpreadsheet,
@@ -16,6 +17,7 @@ import {
   KeyRound,
   Lock,
   LogOut,
+  Palette,
   Plus,
   ShieldCheck,
   Trash2,
@@ -50,6 +52,7 @@ import {
 } from '../lib/api';
 import { checkForAppUpdate, IS_PLAY_FLAVOR, type AppUpdateInfo } from '../lib/appUpdates';
 import { useAndroidBack } from '../lib/androidBackStack';
+import { CURRENCIES } from '../lib/format';
 import {
   getLocalNotificationPermission,
   getNativeApiBaseUrl,
@@ -70,12 +73,14 @@ import type {
   ApiTokenItem,
   AuraPaletteId,
   AuthUser,
+  CornersMode,
+  CurrencyCode,
   EntitlementsFlags,
   HapticMode,
-  HeroAnimationMode,
   InviteItem,
   LangMode,
   LicenseKeyItem,
+  MonoAccentId,
   NotificationChannel,
   NotificationPrefs,
   PasskeyItem,
@@ -711,12 +716,26 @@ export function SettingsSheet({
 
   const themes: Array<{ id: ThemeId; label: string }> = [
     { id: 'aura', label: dict.themeAura },
+    { id: 'white', label: dict.themeWhite },
     { id: 'swiss', label: dict.themeSwiss }
   ];
 
   const auraPalettes: Array<{ id: AuraPaletteId; label: string; sub: string }> = [
-    { id: 'original', label: dict.auraPaletteOriginal, sub: dict.auraPaletteOriginalSub },
-    { id: 'semantic', label: dict.auraPaletteSemantic, sub: dict.auraPaletteSemanticSub }
+    { id: 'multi', label: dict.auraPaletteMulti, sub: dict.auraPaletteMultiSub },
+    { id: 'classic', label: dict.auraPaletteClassic, sub: dict.auraPaletteClassicSub },
+    { id: 'mono', label: dict.auraPaletteMono, sub: dict.auraPaletteMonoSub }
+  ];
+
+  const monoAccents: Array<{ id: MonoAccentId; label: string; swatch: string }> = [
+    { id: 'rose', label: dict.monoAccentRose, swatch: '#E5B1D5' },
+    { id: 'green', label: dict.monoAccentGreen, swatch: '#8AB99E' },
+    { id: 'cobalt', label: dict.monoAccentCobalt, swatch: '#5B86FF' },
+    { id: 'peach', label: dict.monoAccentPeach, swatch: '#E6A084' }
+  ];
+
+  const cornersOptions: Array<{ id: CornersMode; label: string }> = [
+    { id: 'squircle', label: dict.cornersSquircle },
+    { id: 'round', label: dict.cornersRound }
   ];
 
   const roleBadgeLabel =
@@ -725,16 +744,10 @@ export function SettingsSheet({
     planBadgeLabel.trim().toLowerCase() !== roleBadgeLabel.trim().toLowerCase();
 
   const langs: Array<{ id: LangMode; label: string }> = [
-    { id: 'hybrid', label: dict.langHybrid },
+    { id: 'auto', label: dict.langAuto },
     { id: 'ru', label: dict.langRu },
-    { id: 'en', label: dict.langEn }
-  ];
-
-  const anims: Array<{ id: HeroAnimationMode; label: string }> = [
-    { id: 'waves', label: dict.animWaves },
-    { id: 'aurora', label: dict.animAurora },
-    { id: 'silk', label: dict.animSilk },
-    { id: 'off', label: dict.animOff }
+    { id: 'en', label: dict.langEn },
+    { id: 'ru-en', label: dict.langRuEn }
   ];
 
   const hapticModes: Array<{ id: HapticMode; label: string }> = [
@@ -761,7 +774,9 @@ export function SettingsSheet({
 
   const localNotifActive = notifPrefs.channel === 'app' || notifPrefs.channel === 'both';
   const showAndroidDeniedHint = nativePlatform && localNotifActive && notifPerm === 'denied';
-  const appVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.9.6';
+  const appVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.9.7';
+  const showPalettePicker = prefs.theme !== 'swiss';
+  const showMonoAccentPicker = showPalettePicker && prefs.auraPalette === 'mono';
 
   return (
     <>
@@ -804,11 +819,19 @@ export function SettingsSheet({
           </div>
 
           <div className="sheet-scroll-body settings-scroll-body">
-            {/* Appearance & Tactile Haptics */}
-            <section className="settings-section-group" aria-label={dict.themeLabel}>
+            {/* ==================== 1. Внешний вид ==================== */}
+            <section
+              className="settings-section-group is-major-section"
+              aria-label={dict.settingsSectionAppearance}
+            >
+              <div className="settings-major-head">
+                <Palette size={16} strokeWidth={2} aria-hidden="true" />
+                <h3 className="settings-major-title">{dict.settingsSectionAppearance}</h3>
+              </div>
+
               <div className="field-group">
                 <span className="field-label">{dict.themeLabel}</span>
-                <div className="segmented-row" role="radiogroup" aria-label={dict.themeLabel}>
+                <div className="segmented-row is-compact-3" role="radiogroup" aria-label={dict.themeLabel}>
                   {themes.map((item) => (
                     <button
                       key={item.id}
@@ -827,11 +850,11 @@ export function SettingsSheet({
                 </div>
               </div>
 
-              {prefs.theme === 'aura' ? (
+              {showPalettePicker ? (
                 <div className="field-group">
                   <span className="field-label">{dict.auraPaletteLabel}</span>
                   <div
-                    className="segmented-row is-palette-row"
+                    className="segmented-row is-palette-row is-palette-3"
                     role="radiogroup"
                     aria-label={dict.auraPaletteLabel}
                   >
@@ -860,9 +883,75 @@ export function SettingsSheet({
                 </div>
               ) : null}
 
+              <div className="css-grid-collapse" data-open={showMonoAccentPicker ? 'true' : 'false'}>
+                <div className="css-grid-collapse-inner">
+                  <div className="field-group settings-mono-accent-group">
+                    <span className="field-label">{dict.monoAccentLabel}</span>
+                    <div
+                      className="mono-accent-grid"
+                      role="radiogroup"
+                      aria-label={dict.monoAccentLabel}
+                    >
+                      {monoAccents.map((item) => {
+                        const active = prefs.monoAccent === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            className={active ? 'mono-accent-pill is-active' : 'mono-accent-pill'}
+                            onClick={() => {
+                              haptic('tab');
+                              onUpdatePrefs({ monoAccent: item.id });
+                            }}
+                          >
+                            <svg
+                              className="mono-swatch-svg"
+                              width="12"
+                              height="12"
+                              viewBox="0 0 12 12"
+                              aria-hidden="true"
+                            >
+                              <circle cx="6" cy="6" r="5" fill={item.swatch} />
+                            </svg>
+                            <span>{item.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="field-group">
+                <span className="field-label">{dict.cornersLabel}</span>
+                <div className="segmented-row" role="radiogroup" aria-label={dict.cornersLabel}>
+                  {cornersOptions.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={prefs.corners === item.id}
+                      className={prefs.corners === item.id ? 'segment-btn is-active' : 'segment-btn'}
+                      onClick={() => {
+                        haptic('tab');
+                        onUpdatePrefs({ corners: item.id });
+                      }}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div className="field-group">
                 <span className="field-label">{dict.languageLabel}</span>
-                <div className="segmented-row" role="radiogroup" aria-label={dict.languageLabel}>
+                <div
+                  className="segmented-row is-compact-4"
+                  role="radiogroup"
+                  aria-label={dict.languageLabel}
+                >
                   {langs.map((item) => (
                     <button
                       key={item.id}
@@ -882,54 +971,44 @@ export function SettingsSheet({
               </div>
 
               <div className="field-group">
-                <span className="field-label">{dict.animationLabel}</span>
-                <div className="segmented-row" role="radiogroup" aria-label={dict.animationLabel}>
-                  {anims.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={prefs.heroAnimation === item.id}
-                      className={prefs.heroAnimation === item.id ? 'segment-btn is-active' : 'segment-btn'}
-                      onClick={() => {
-                        haptic('tab');
-                        onUpdatePrefs({ heroAnimation: item.id });
-                      }}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
+                <span className="field-label">{dict.currencyLabel}</span>
+                <div
+                  className="currency-grid-6"
+                  role="radiogroup"
+                  aria-label={dict.currencyLabel}
+                >
+                  {CURRENCIES.map((item) => {
+                    const active = prefs.currency === item.code;
+                    return (
+                      <button
+                        key={item.code}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        aria-label={item.labelEn}
+                        className={active ? 'currency-pill-btn is-active' : 'currency-pill-btn'}
+                        onClick={() => {
+                          haptic('tab');
+                          onUpdatePrefs({ currency: item.code as CurrencyCode });
+                        }}
+                      >
+                        <span className="currency-pill-symbol">{item.symbol}</span>
+                        <span className="currency-pill-code">{item.code}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </section>
 
-            {/* Tactile Haptics */}
-            <section className="settings-section-group" aria-label={dict.settingsHapticsLabel}>
-              <div className="settings-section-head">
-                <Vibrate size={15} strokeWidth={1.9} aria-hidden="true" />
-                <h3 className="settings-section-title">{dict.settingsHapticsLabel}</h3>
-              </div>
-              <div className="segmented-row" role="radiogroup" aria-label={dict.settingsHapticsLabel}>
-                {hapticModes.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={prefs.haptics === item.id}
-                    className={prefs.haptics === item.id ? 'segment-btn is-active' : 'segment-btn'}
-                    onClick={() => handleHapticModeSelect(item.id)}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </section>
-
-            {/* Notifications (Flat Spotify rows + custom OLED time picker) */}
-            <section className="settings-section-group" aria-label={dict.settingsNotificationsTitle}>
-              <div className="settings-section-head">
-                <Bell size={15} strokeWidth={1.9} aria-hidden="true" />
-                <h3 className="settings-section-title">{dict.settingsNotificationsTitle}</h3>
+            {/* ==================== 2. Уведомления и отклик ==================== */}
+            <section
+              className="settings-section-group is-major-section"
+              aria-label={dict.settingsSectionNotifications}
+            >
+              <div className="settings-major-head">
+                <Bell size={16} strokeWidth={2} aria-hidden="true" />
+                <h3 className="settings-major-title">{dict.settingsSectionNotifications}</h3>
               </div>
 
               <div className="field-group">
@@ -1104,37 +1183,191 @@ export function SettingsSheet({
                 <BellRing size={16} strokeWidth={2} aria-hidden="true" />
                 <span>{dict.notifTestButton}</span>
               </motion.button>
+
+              <div className="field-group settings-subblock">
+                <span className="field-label settings-label-with-icon">
+                  <Vibrate size={14} strokeWidth={1.9} aria-hidden="true" />
+                  <span>{dict.settingsHapticsLabel}</span>
+                </span>
+                <div className="segmented-row" role="radiogroup" aria-label={dict.settingsHapticsLabel}>
+                  {hapticModes.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={prefs.haptics === item.id}
+                      className={prefs.haptics === item.id ? 'segment-btn is-active' : 'segment-btn'}
+                      onClick={() => handleHapticModeSelect(item.id)}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </section>
 
-            {/* Clients: Clean 1-line link to dedicated Clients tab */}
-            <section className="settings-section-group" aria-label={dict.clientsSectionTitle}>
-              <motion.button
-                type="button"
-                className="settings-link-row-btn"
-                whileTap={prefersReduced ? undefined : { scale: 0.985 }}
-                onClick={() => {
-                  haptic('tab');
-                  onClose();
-                  onOpenClients();
-                }}
-              >
-                <span className="settings-link-row-left">
-                  <Users size={16} strokeWidth={1.9} className="settings-link-icon" aria-hidden="true" />
-                  <span className="settings-item-name">{dict.clientsSectionTitle}</span>
-                  <span className="role-pill is-subtle tabular">{clientsCount}</span>
-                </span>
-                <span className="settings-link-row-right">
-                  <span>{dict.clientsOpenAction}</span>
-                  <ChevronRight size={16} strokeWidth={2} aria-hidden="true" />
-                </span>
-              </motion.button>
-            </section>
+            {/* ==================== 3. Аккаунт и безопасность ==================== */}
+            <section
+              className="settings-section-group is-major-section"
+              aria-label={dict.settingsSectionAccount}
+            >
+              <div className="settings-major-head">
+                <ShieldCheck size={16} strokeWidth={2} aria-hidden="true" />
+                <h3 className="settings-major-title">{dict.settingsSectionAccount}</h3>
+              </div>
 
-            {/* Security & Sign-in: Pure flat Spotify rows directly on #000000 (0 nested boxes) */}
-            <section className="settings-section-group" aria-label={dict.settingsSecuritySection}>
-              <div className="settings-section-head">
-                <ShieldCheck size={15} strokeWidth={1.9} aria-hidden="true" />
-                <h3 className="settings-section-title">{dict.settingsSecuritySection}</h3>
+              {/* Profile & plan row */}
+              <div className="settings-spotify-item">
+                <div className="settings-row-between">
+                  <div className="settings-text-col">
+                    <span className="settings-item-name">{user.displayName}</span>
+                    <span className="settings-item-meta">@{user.username}</span>
+                  </div>
+                  <div className="settings-inline-actions">
+                    <span className="role-pill">{planBadgeLabel}</span>
+                    {showSeparateRoleBadge ? (
+                      <span className="role-pill is-subtle">{roleBadgeLabel}</span>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+
+              {/* Telegram link & reminders */}
+              <div className="settings-spotify-item">
+                <div className="settings-row-between">
+                  <div className="settings-text-col">
+                    <span className="settings-item-name settings-tg-title-row">
+                      <TelegramIcon size={15} />
+                      <span>{dict.settingsTelegramTitle}</span>
+                    </span>
+                    <span className="settings-item-meta">
+                      {telegramLink
+                        ? telegramLink.username
+                          ? `@${telegramLink.username}`
+                          : (telegramLink.firstName ?? `ID ${telegramLink.telegramId}`)
+                        : dict.settingsTelegramUnlinked}
+                    </span>
+                  </div>
+
+                  {telegramLink ? (
+                    <motion.button
+                      type="button"
+                      className="settings-text-action is-danger"
+                      disabled={!isOnline || telegramBusy}
+                      whileTap={{ scale: 0.95 }}
+                      onClick={() => void handleUnlinkTelegram()}
+                    >
+                      {dict.settingsTelegramUnlink}
+                    </motion.button>
+                  ) : null}
+                </div>
+
+                {!telegramLink ? (
+                  <TelegramLoginButton
+                    enabled={telegramConfig.enabled && isOnline}
+                    botUsername={telegramConfig.botUsername}
+                    label={dict.settingsTelegramLink}
+                    disabledHint={
+                      !telegramConfig.enabled ? dict.settingsTelegramBotPending : undefined
+                    }
+                    busy={telegramBusy || telegramLinkModalOpen}
+                    compact
+                    onStart={handleStartLinkTelegram}
+                    onUnavailable={
+                      !telegramConfig.enabled && isOnline
+                        ? () => {
+                            haptic('warning');
+                            onToast(dict.authTelegramUnavailableToast, 'info');
+                          }
+                        : undefined
+                    }
+                  />
+                ) : null}
+
+                <div className="css-grid-collapse" data-open={telegramError ? 'true' : 'false'}>
+                  <div className="css-grid-collapse-inner">
+                    {telegramError ? <p className="form-error">{telegramError}</p> : null}
+                  </div>
+                </div>
+
+                {telegramLink ? (
+                  <div className="settings-row-between settings-switch-row">
+                    <span className="settings-item-meta settings-notif-label">
+                      {dict.settingsTelegramNotifications}
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={Boolean(telegramLink.notificationsEnabled)}
+                      aria-label={dict.settingsTelegramNotifications}
+                      className={
+                        telegramLink.notificationsEnabled
+                          ? 'settings-switch-btn is-on'
+                          : 'settings-switch-btn'
+                      }
+                      disabled={!isOnline || telegramBusy}
+                      onClick={() => void handleToggleTelegramNotifications()}
+                    >
+                      <span className="settings-switch-track">
+                        <span className="settings-switch-thumb" />
+                      </span>
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+
+              {/* Passkeys */}
+              <div className="settings-spotify-item">
+                <div className="settings-row-between">
+                  <div className="settings-text-col">
+                    <span className="settings-item-name">{dict.settingsPasskeysTitle}</span>
+                    {passkeys.length === 0 ? (
+                      <span className="settings-item-meta">{dict.settingsPasskeyEmpty}</span>
+                    ) : null}
+                  </div>
+                  {supportsWebAuthn ? (
+                    <motion.button
+                      type="button"
+                      className="settings-text-action"
+                      disabled={!isOnline || passkeyBusy}
+                      whileTap={{ scale: 0.95 }}
+                      onClick={() => void handleAddPasskey()}
+                    >
+                      <Fingerprint size={15} strokeWidth={2} aria-hidden="true" />
+                      <span>{dict.settingsPasskeyAdd}</span>
+                    </motion.button>
+                  ) : null}
+                </div>
+
+                <div className="css-grid-collapse" data-open={passkeyError ? 'true' : 'false'}>
+                  <div className="css-grid-collapse-inner">
+                    {passkeyError ? <p className="form-error">{passkeyError}</p> : null}
+                  </div>
+                </div>
+
+                {passkeys.length > 0 ? (
+                  <div className="settings-item-list">
+                    {passkeys.map((pk) => (
+                      <div key={pk.id} className="settings-flat-row">
+                        <div className="settings-text-col">
+                          <span className="settings-item-name">{pk.deviceLabel}</span>
+                          <span className="settings-item-meta tabular">
+                            {pk.createdAt.slice(0, 10)}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          className="expense-delete-btn"
+                          disabled={!isOnline || busyAction}
+                          onClick={() => void handleDeletePasskey(pk.id)}
+                          aria-label={pk.deviceLabel}
+                        >
+                          <Trash2 size={15} strokeWidth={2} aria-hidden="true" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
               </div>
 
               {/* Local 4-digit PIN */}
@@ -1222,476 +1455,377 @@ export function SettingsSheet({
                     </motion.button>
                   </form>
                 ) : null}
+
+                {pinEnabled ? (
+                  <motion.button
+                    type="button"
+                    className="secondary-action-btn"
+                    whileTap={{ scale: 0.97 }}
+                    onClick={() => {
+                      haptic('tap');
+                      onClose();
+                      onLockNow();
+                    }}
+                  >
+                    <Lock size={15} strokeWidth={2} aria-hidden="true" />
+                    <span>{dict.settingsLockNow}</span>
+                  </motion.button>
+                ) : null}
               </div>
 
-              {/* Passkeys */}
-              <div className="settings-spotify-item">
-                <div className="settings-row-between">
-                  <div className="settings-text-col">
-                    <span className="settings-item-name">{dict.settingsPasskeysTitle}</span>
-                    {passkeys.length === 0 ? (
-                      <span className="settings-item-meta">{dict.settingsPasskeyEmpty}</span>
-                    ) : null}
+              {/* Open-Core Pro License Keys (strictly hidden in Google Play flavor) */}
+              {!IS_PLAY_FLAVOR ? (
+                <div className="settings-subblock">
+                  <div className="settings-section-head">
+                    <Crown size={15} strokeWidth={1.9} aria-hidden="true" />
+                    <h4 className="settings-section-title">
+                      {user.role === 'owner'
+                        ? dict.settingsLicenseOwnerTitle
+                        : dict.settingsLicenseRedeemTitle}
+                    </h4>
                   </div>
-                  {supportsWebAuthn ? (
+
+                  {user.role === 'owner' ? (
+                    <>
+                      <div className="two-col-grid">
+                        <motion.button
+                          type="button"
+                          className="secondary-action-btn"
+                          disabled={!isOnline || busyAction}
+                          whileTap={{ scale: 0.97 }}
+                          onClick={() => void handleCreateLicenseKey(30)}
+                        >
+                          <Plus size={15} strokeWidth={2.2} aria-hidden="true" />
+                          <span>{dict.settingsLicenseCreate30d}</span>
+                        </motion.button>
+                        <motion.button
+                          type="button"
+                          className="secondary-action-btn"
+                          disabled={!isOnline || busyAction}
+                          whileTap={{ scale: 0.97 }}
+                          onClick={() => void handleCreateLicenseKey(null)}
+                        >
+                          <Plus size={15} strokeWidth={2.2} aria-hidden="true" />
+                          <span>{dict.settingsLicenseCreateLifetime}</span>
+                        </motion.button>
+                      </div>
+
+                      {createdLicenseCode ? (
+                        <div className="settings-secret-reveal">
+                          <code className="secret-code tabular">{createdLicenseCode}</code>
+                          <motion.button
+                            type="button"
+                            className="settings-pill-btn is-accent"
+                            whileTap={{ scale: 0.95 }}
+                            onClick={() => void copyText(createdLicenseCode, 'license')}
+                          >
+                            {copiedKey === 'license' ? (
+                              <Check size={14} strokeWidth={2.4} aria-hidden="true" />
+                            ) : (
+                              <Copy size={14} strokeWidth={2.1} aria-hidden="true" />
+                            )}
+                            <span>
+                              {copiedKey === 'license'
+                                ? dict.settingsInviteCopied
+                                : dict.settingsLicenseCopyCode}
+                            </span>
+                          </motion.button>
+                        </div>
+                      ) : null}
+
+                      {licenseKeys.filter((k) => k.active).length === 0 ? (
+                        <p className="settings-empty-note">{dict.settingsLicenseEmpty}</p>
+                      ) : (
+                        <div className="settings-item-list">
+                          {licenseKeys
+                            .filter((k) => k.active)
+                            .slice(0, 6)
+                            .map((lk) => (
+                              <div key={lk.id} className="settings-flat-row">
+                                <div className="settings-text-col">
+                                  <span className="settings-item-name">{lk.label}</span>
+                                  <span className="settings-item-meta tabular">
+                                    {lk.createdAt.slice(0, 10)}
+                                  </span>
+                                </div>
+                                <button
+                                  type="button"
+                                  className="expense-delete-btn"
+                                  disabled={!isOnline || busyAction}
+                                  onClick={() => void handleRevokeLicenseKey(lk.id)}
+                                  aria-label={lk.label}
+                                >
+                                  <Trash2 size={15} strokeWidth={2} aria-hidden="true" />
+                                </button>
+                              </div>
+                            ))}
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <form className="settings-inline-form" noValidate onSubmit={handleRedeemLicense}>
+                      <input
+                        type="text"
+                        className="text-input tabular"
+                        autoCapitalize="characters"
+                        spellCheck={false}
+                        placeholder={dict.settingsLicensePlaceholder}
+                        value={redeemCode}
+                        onChange={(e) => {
+                          setRedeemCode(e.target.value.toUpperCase());
+                          if (redeemError) setRedeemError(null);
+                        }}
+                      />
+                      <div className="form-error-slot" role="alert" aria-live="polite">
+                        {redeemError ? <p className="form-error">{redeemError}</p> : null}
+                      </div>
+                      <motion.button
+                        type="submit"
+                        className="secondary-action-btn"
+                        disabled={!isOnline || redeemBusy || redeemCode.trim().length < 6}
+                        whileTap={{ scale: 0.97 }}
+                      >
+                        <Crown size={15} strokeWidth={2} aria-hidden="true" />
+                        <span>{dict.settingsLicenseRedeemBtn}</span>
+                      </motion.button>
+                    </form>
+                  )}
+                </div>
+              ) : null}
+
+              {/* Owner Invites */}
+              {user.role === 'owner' ? (
+                <div className="settings-subblock">
+                  <div className="settings-section-head">
+                    <UserPlus size={15} strokeWidth={1.9} aria-hidden="true" />
+                    <h4 className="settings-section-title">{dict.settingsInvitesTitle}</h4>
+                  </div>
+
+                  <form className="settings-inline-form" noValidate onSubmit={handleCreateInvite}>
+                    <input
+                      type="text"
+                      className="text-input"
+                      placeholder={dict.settingsInviteLabelPlaceholder}
+                      value={inviteLabel}
+                      onChange={(e) => setInviteLabel(e.target.value)}
+                    />
+                    <div className="settings-row-between">
+                      <div className="chip-wrap">
+                        <button
+                          type="button"
+                          className={inviteMaxUses === 1 ? 'choice-chip is-active' : 'choice-chip'}
+                          onClick={() => {
+                            haptic('tap');
+                            setInviteMaxUses(1);
+                          }}
+                        >
+                          1x
+                        </button>
+                        <button
+                          type="button"
+                          className={inviteMaxUses === 5 ? 'choice-chip is-active' : 'choice-chip'}
+                          onClick={() => {
+                            haptic('tap');
+                            setInviteMaxUses(5);
+                          }}
+                        >
+                          5x
+                        </button>
+                      </div>
+                      <motion.button
+                        type="submit"
+                        className="settings-pill-btn is-accent"
+                        disabled={!isOnline || busyAction}
+                        whileTap={{ scale: 0.95 }}
+                      >
+                        <Plus size={15} strokeWidth={2.4} aria-hidden="true" />
+                        <span>{dict.settingsInviteCreate}</span>
+                      </motion.button>
+                    </div>
+                  </form>
+
+                  {createdInvite ? (
+                    <div className="settings-secret-reveal">
+                      <code className="secret-code tabular">{createdInvite.code}</code>
+                      <motion.button
+                        type="button"
+                        className="settings-pill-btn is-accent"
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => void copyText(createdInvite.url, 'invite')}
+                      >
+                        {copiedKey === 'invite' ? (
+                          <Check size={14} strokeWidth={2.4} aria-hidden="true" />
+                        ) : (
+                          <Copy size={14} strokeWidth={2.1} aria-hidden="true" />
+                        )}
+                        <span>
+                          {copiedKey === 'invite' ? dict.settingsInviteCopied : dict.settingsInviteCopyLink}
+                        </span>
+                      </motion.button>
+                    </div>
+                  ) : null}
+
+                  {invites.filter((i) => i.active).length === 0 ? (
+                    <p className="settings-empty-note">{dict.settingsInviteEmpty}</p>
+                  ) : (
+                    <div className="settings-item-list">
+                      {invites
+                        .filter((i) => i.active)
+                        .map((inv) => (
+                          <div key={inv.id} className="settings-flat-row">
+                            <div className="settings-text-col">
+                              <span className="settings-item-name">{inv.label}</span>
+                              <span className="settings-item-meta tabular">
+                                {dict.settingsInviteUses(inv.usesCount, inv.maxUses)}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              className="expense-delete-btn"
+                              disabled={!isOnline || busyAction}
+                              onClick={() => void handleRevokeInvite(inv.id)}
+                              aria-label={inv.label}
+                            >
+                              <Trash2 size={15} strokeWidth={2} aria-hidden="true" />
+                            </button>
+                          </div>
+                        ))}
+                    </div>
+                  )}
+                </div>
+              ) : null}
+
+              {/* Personal CLI / AI API Keys & Universal Bank Import via AI */}
+              <div className="settings-subblock">
+                <div className="settings-section-head">
+                  <KeyRound size={15} strokeWidth={1.9} aria-hidden="true" />
+                  <h4 className="settings-section-title">{dict.settingsTokensTitle}</h4>
+                </div>
+
+                <form className="settings-inline-form" noValidate onSubmit={handleCreateToken}>
+                  <input
+                    type="text"
+                    className="text-input"
+                    placeholder={dict.settingsTokenLabelPlaceholder}
+                    value={tokenLabel}
+                    onChange={(e) => setTokenLabel(e.target.value)}
+                  />
+                  <motion.button
+                    type="submit"
+                    className="secondary-action-btn"
+                    disabled={!isOnline || busyAction}
+                    whileTap={{ scale: 0.97 }}
+                  >
+                    <Plus size={16} strokeWidth={2.2} aria-hidden="true" />
+                    <span>{dict.settingsTokenCreate}</span>
+                  </motion.button>
+                </form>
+
+                {createdToken ? (
+                  <div className="settings-secret-reveal">
+                    <span className="settings-item-meta">{dict.settingsTokenOnceHint}</span>
+                    <code className="secret-code">{createdToken}</code>
                     <motion.button
                       type="button"
-                      className="settings-text-action"
-                      disabled={!isOnline || passkeyBusy}
+                      className="settings-pill-btn is-accent"
                       whileTap={{ scale: 0.95 }}
-                      onClick={() => void handleAddPasskey()}
+                      onClick={() => void copyText(createdToken, 'token')}
                     >
-                      <Fingerprint size={15} strokeWidth={2} aria-hidden="true" />
-                      <span>{dict.settingsPasskeyAdd}</span>
+                      {copiedKey === 'token' ? (
+                        <Check size={14} strokeWidth={2.4} aria-hidden="true" />
+                      ) : (
+                        <Copy size={14} strokeWidth={2.1} aria-hidden="true" />
+                      )}
+                      <span>
+                        {copiedKey === 'token' ? dict.settingsInviteCopied : dict.settingsTokenCopy}
+                      </span>
                     </motion.button>
-                  ) : null}
-                </div>
-
-                <div className="css-grid-collapse" data-open={passkeyError ? 'true' : 'false'}>
-                  <div className="css-grid-collapse-inner">
-                    {passkeyError ? <p className="form-error">{passkeyError}</p> : null}
                   </div>
-                </div>
+                ) : null}
 
-                {passkeys.length > 0 ? (
+                {tokens.length === 0 ? (
+                  <p className="settings-empty-note">{dict.settingsTokenEmpty}</p>
+                ) : (
                   <div className="settings-item-list">
-                    {passkeys.map((pk) => (
-                      <div key={pk.id} className="settings-flat-row">
+                    {tokens.map((tok) => (
+                      <div key={tok.id} className="settings-flat-row">
                         <div className="settings-text-col">
-                          <span className="settings-item-name">{pk.deviceLabel}</span>
-                          <span className="settings-item-meta tabular">
-                            {pk.createdAt.slice(0, 10)}
-                          </span>
+                          <span className="settings-item-name">{tok.label}</span>
+                          <span className="settings-item-meta tabular">{tok.createdAt.slice(0, 10)}</span>
                         </div>
                         <button
                           type="button"
                           className="expense-delete-btn"
                           disabled={!isOnline || busyAction}
-                          onClick={() => void handleDeletePasskey(pk.id)}
-                          aria-label={pk.deviceLabel}
+                          onClick={() => void handleRevokeToken(tok.id)}
+                          aria-label={tok.label}
                         >
                           <Trash2 size={15} strokeWidth={2} aria-hidden="true" />
                         </button>
                       </div>
                     ))}
                   </div>
-                ) : null}
-              </div>
+                )}
 
-              {/* Telegram link & future reminders */}
-              <div className="settings-spotify-item">
-                <div className="settings-row-between">
+                <div className="settings-spotify-item">
                   <div className="settings-text-col">
                     <span className="settings-item-name settings-tg-title-row">
-                      <TelegramIcon size={15} />
-                      <span>{dict.settingsTelegramTitle}</span>
+                      <FileSpreadsheet size={15} strokeWidth={1.9} aria-hidden="true" />
+                      <span>{dict.settingsAiImportTitle}</span>
                     </span>
-                    <span className="settings-item-meta">
-                      {telegramLink
-                        ? telegramLink.username
-                          ? `@${telegramLink.username}`
-                          : (telegramLink.firstName ?? `ID ${telegramLink.telegramId}`)
-                        : dict.settingsTelegramUnlinked}
-                    </span>
+                    <span className="settings-item-meta">{dict.settingsAiImportSubtitle}</span>
                   </div>
-
-                  {telegramLink ? (
-                    <motion.button
-                      type="button"
-                      className="settings-text-action is-danger"
-                      disabled={!isOnline || telegramBusy}
-                      whileTap={{ scale: 0.95 }}
-                      onClick={() => void handleUnlinkTelegram()}
-                    >
-                      {dict.settingsTelegramUnlink}
-                    </motion.button>
-                  ) : null}
-                </div>
-
-                {!telegramLink ? (
-                  <TelegramLoginButton
-                    enabled={telegramConfig.enabled && isOnline}
-                    botUsername={telegramConfig.botUsername}
-                    label={dict.settingsTelegramLink}
-                    disabledHint={
-                      !telegramConfig.enabled ? dict.settingsTelegramBotPending : undefined
-                    }
-                    busy={telegramBusy || telegramLinkModalOpen}
-                    compact
-                    onStart={handleStartLinkTelegram}
-                    onUnavailable={
-                      !telegramConfig.enabled && isOnline
-                        ? () => {
-                            haptic('warning');
-                            onToast(dict.authTelegramUnavailableToast, 'info');
-                          }
-                        : undefined
-                    }
-                  />
-                ) : null}
-
-                <div className="css-grid-collapse" data-open={telegramError ? 'true' : 'false'}>
-                  <div className="css-grid-collapse-inner">
-                    {telegramError ? <p className="form-error">{telegramError}</p> : null}
-                  </div>
-                </div>
-
-                {telegramLink ? (
-                  <div className="settings-row-between settings-switch-row">
-                    <span className="settings-item-meta settings-notif-label">
-                      {dict.settingsTelegramNotifications}
-                    </span>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={Boolean(telegramLink.notificationsEnabled)}
-                      aria-label={dict.settingsTelegramNotifications}
-                      className={
-                        telegramLink.notificationsEnabled
-                          ? 'settings-switch-btn is-on'
-                          : 'settings-switch-btn'
-                      }
-                      disabled={!isOnline || telegramBusy}
-                      onClick={() => void handleToggleTelegramNotifications()}
-                    >
-                      <span className="settings-switch-track">
-                        <span className="settings-switch-thumb" />
-                      </span>
-                    </button>
-                  </div>
-                ) : null}
-              </div>
-            </section>
-
-            {/* Owner Invites */}
-            {user.role === 'owner' ? (
-              <section className="settings-section-group" aria-label={dict.settingsInvitesTitle}>
-                <div className="settings-section-head">
-                  <UserPlus size={15} strokeWidth={1.9} aria-hidden="true" />
-                  <h3 className="settings-section-title">{dict.settingsInvitesTitle}</h3>
-                </div>
-
-                <form className="settings-inline-form" noValidate onSubmit={handleCreateInvite}>
-                  <input
-                    type="text"
-                    className="text-input"
-                    placeholder={dict.settingsInviteLabelPlaceholder}
-                    value={inviteLabel}
-                    onChange={(e) => setInviteLabel(e.target.value)}
-                  />
-                  <div className="settings-row-between">
-                    <div className="chip-wrap">
-                      <button
-                        type="button"
-                        className={inviteMaxUses === 1 ? 'choice-chip is-active' : 'choice-chip'}
-                        onClick={() => {
-                          haptic('tap');
-                          setInviteMaxUses(1);
-                        }}
-                      >
-                        1x
-                      </button>
-                      <button
-                        type="button"
-                        className={inviteMaxUses === 5 ? 'choice-chip is-active' : 'choice-chip'}
-                        onClick={() => {
-                          haptic('tap');
-                          setInviteMaxUses(5);
-                        }}
-                      >
-                        5x
-                      </button>
-                    </div>
-                    <motion.button
-                      type="submit"
-                      className="settings-pill-btn is-accent"
-                      disabled={!isOnline || busyAction}
-                      whileTap={{ scale: 0.95 }}
-                    >
-                      <Plus size={15} strokeWidth={2.4} aria-hidden="true" />
-                      <span>{dict.settingsInviteCreate}</span>
-                    </motion.button>
-                  </div>
-                </form>
-
-                {createdInvite ? (
-                  <div className="settings-secret-reveal">
-                    <code className="secret-code tabular">{createdInvite.code}</code>
-                    <motion.button
-                      type="button"
-                      className="settings-pill-btn is-accent"
-                      whileTap={{ scale: 0.95 }}
-                      onClick={() => void copyText(createdInvite.url, 'invite')}
-                    >
-                      {copiedKey === 'invite' ? (
-                        <Check size={14} strokeWidth={2.4} aria-hidden="true" />
-                      ) : (
-                        <Copy size={14} strokeWidth={2.1} aria-hidden="true" />
-                      )}
-                      <span>
-                        {copiedKey === 'invite' ? dict.settingsInviteCopied : dict.settingsInviteCopyLink}
-                      </span>
-                    </motion.button>
-                  </div>
-                ) : null}
-
-                {invites.filter((i) => i.active).length === 0 ? (
-                  <p className="settings-empty-note">{dict.settingsInviteEmpty}</p>
-                ) : (
-                  <div className="settings-item-list">
-                    {invites
-                      .filter((i) => i.active)
-                      .map((inv) => (
-                        <div key={inv.id} className="settings-flat-row">
-                          <div className="settings-text-col">
-                            <span className="settings-item-name">{inv.label}</span>
-                            <span className="settings-item-meta tabular">
-                              {dict.settingsInviteUses(inv.usesCount, inv.maxUses)}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            className="expense-delete-btn"
-                            disabled={!isOnline || busyAction}
-                            onClick={() => void handleRevokeInvite(inv.id)}
-                            aria-label={inv.label}
-                          >
-                            <Trash2 size={15} strokeWidth={2} aria-hidden="true" />
-                          </button>
-                        </div>
-                      ))}
-                  </div>
-                )}
-              </section>
-            ) : null}
-
-            {/* Personal CLI / AI API Key & Universal Bank Import via AI */}
-            <section className="settings-section-group" aria-label={dict.settingsTokensTitle}>
-              <div className="settings-section-head">
-                <KeyRound size={15} strokeWidth={1.9} aria-hidden="true" />
-                <h3 className="settings-section-title">{dict.settingsTokensTitle}</h3>
-              </div>
-
-              <form className="settings-inline-form" noValidate onSubmit={handleCreateToken}>
-                <input
-                  type="text"
-                  className="text-input"
-                  placeholder={dict.settingsTokenLabelPlaceholder}
-                  value={tokenLabel}
-                  onChange={(e) => setTokenLabel(e.target.value)}
-                />
-                <motion.button
-                  type="submit"
-                  className="secondary-action-btn"
-                  disabled={!isOnline || busyAction}
-                  whileTap={{ scale: 0.97 }}
-                >
-                  <Plus size={16} strokeWidth={2.2} aria-hidden="true" />
-                  <span>{dict.settingsTokenCreate}</span>
-                </motion.button>
-              </form>
-
-              {createdToken ? (
-                <div className="settings-secret-reveal">
-                  <span className="settings-item-meta">{dict.settingsTokenOnceHint}</span>
-                  <code className="secret-code">{createdToken}</code>
                   <motion.button
                     type="button"
-                    className="settings-pill-btn is-accent"
-                    whileTap={{ scale: 0.95 }}
-                    onClick={() => void copyText(createdToken, 'token')}
+                    className="secondary-action-btn"
+                    whileTap={{ scale: 0.97 }}
+                    onClick={() => void handleCopyAiImportPrompt()}
                   >
-                    {copiedKey === 'token' ? (
-                      <Check size={14} strokeWidth={2.4} aria-hidden="true" />
+                    {copiedKey === 'ai-prompt' ? (
+                      <Check size={15} strokeWidth={2.2} aria-hidden="true" />
                     ) : (
-                      <Copy size={14} strokeWidth={2.1} aria-hidden="true" />
+                      <Copy size={15} strokeWidth={2} aria-hidden="true" />
                     )}
                     <span>
-                      {copiedKey === 'token' ? dict.settingsInviteCopied : dict.settingsTokenCopy}
+                      {copiedKey === 'ai-prompt'
+                        ? dict.settingsInviteCopied
+                        : dict.settingsAiImportCopyPrompt}
                     </span>
                   </motion.button>
                 </div>
-              ) : null}
-
-              {tokens.length === 0 ? (
-                <p className="settings-empty-note">{dict.settingsTokenEmpty}</p>
-              ) : (
-                <div className="settings-item-list">
-                  {tokens.map((tok) => (
-                    <div key={tok.id} className="settings-flat-row">
-                      <div className="settings-text-col">
-                        <span className="settings-item-name">{tok.label}</span>
-                        <span className="settings-item-meta tabular">{tok.createdAt.slice(0, 10)}</span>
-                      </div>
-                      <button
-                        type="button"
-                        className="expense-delete-btn"
-                        disabled={!isOnline || busyAction}
-                        onClick={() => void handleRevokeToken(tok.id)}
-                        aria-label={tok.label}
-                      >
-                        <Trash2 size={15} strokeWidth={2} aria-hidden="true" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Universal AI bank import quick guide */}
-              <div className="settings-spotify-item">
-                <div className="settings-text-col">
-                  <span className="settings-item-name settings-tg-title-row">
-                    <FileSpreadsheet size={15} strokeWidth={1.9} aria-hidden="true" />
-                    <span>{dict.settingsAiImportTitle}</span>
-                  </span>
-                  <span className="settings-item-meta">{dict.settingsAiImportSubtitle}</span>
-                </div>
-                <motion.button
-                  type="button"
-                  className="secondary-action-btn"
-                  whileTap={{ scale: 0.97 }}
-                  onClick={() => void handleCopyAiImportPrompt()}
-                >
-                  {copiedKey === 'ai-prompt' ? (
-                    <Check size={15} strokeWidth={2.2} aria-hidden="true" />
-                  ) : (
-                    <Copy size={15} strokeWidth={2} aria-hidden="true" />
-                  )}
-                  <span>
-                    {copiedKey === 'ai-prompt'
-                      ? dict.settingsInviteCopied
-                      : dict.settingsAiImportCopyPrompt}
-                  </span>
-                </motion.button>
               </div>
             </section>
 
-            {/* Open-Core Pro License Keys (strictly hidden in Google Play flavor) */}
-            {!IS_PLAY_FLAVOR ? (
-              <section className="settings-section-group" aria-label={dict.settingsLicenseRedeemTitle}>
-                <div className="settings-section-head">
-                  <Crown size={15} strokeWidth={1.9} aria-hidden="true" />
-                  <h3 className="settings-section-title">
-                    {user.role === 'owner'
-                      ? dict.settingsLicenseOwnerTitle
-                      : dict.settingsLicenseRedeemTitle}
-                  </h3>
-                </div>
-
-                {user.role === 'owner' ? (
-                  <>
-                    <div className="two-col-grid">
-                      <motion.button
-                        type="button"
-                        className="secondary-action-btn"
-                        disabled={!isOnline || busyAction}
-                        whileTap={{ scale: 0.97 }}
-                        onClick={() => void handleCreateLicenseKey(30)}
-                      >
-                        <Plus size={15} strokeWidth={2.2} aria-hidden="true" />
-                        <span>{dict.settingsLicenseCreate30d}</span>
-                      </motion.button>
-                      <motion.button
-                        type="button"
-                        className="secondary-action-btn"
-                        disabled={!isOnline || busyAction}
-                        whileTap={{ scale: 0.97 }}
-                        onClick={() => void handleCreateLicenseKey(null)}
-                      >
-                        <Plus size={15} strokeWidth={2.2} aria-hidden="true" />
-                        <span>{dict.settingsLicenseCreateLifetime}</span>
-                      </motion.button>
-                    </div>
-
-                    {createdLicenseCode ? (
-                      <div className="settings-secret-reveal">
-                        <code className="secret-code tabular">{createdLicenseCode}</code>
-                        <motion.button
-                          type="button"
-                          className="settings-pill-btn is-accent"
-                          whileTap={{ scale: 0.95 }}
-                          onClick={() => void copyText(createdLicenseCode, 'license')}
-                        >
-                          {copiedKey === 'license' ? (
-                            <Check size={14} strokeWidth={2.4} aria-hidden="true" />
-                          ) : (
-                            <Copy size={14} strokeWidth={2.1} aria-hidden="true" />
-                          )}
-                          <span>
-                            {copiedKey === 'license'
-                              ? dict.settingsInviteCopied
-                              : dict.settingsLicenseCopyCode}
-                          </span>
-                        </motion.button>
-                      </div>
-                    ) : null}
-
-                    {licenseKeys.filter((k) => k.active).length === 0 ? (
-                      <p className="settings-empty-note">{dict.settingsLicenseEmpty}</p>
-                    ) : (
-                      <div className="settings-item-list">
-                        {licenseKeys
-                          .filter((k) => k.active)
-                          .slice(0, 6)
-                          .map((lk) => (
-                            <div key={lk.id} className="settings-flat-row">
-                              <div className="settings-text-col">
-                                <span className="settings-item-name">{lk.label}</span>
-                                <span className="settings-item-meta tabular">
-                                  {lk.createdAt.slice(0, 10)}
-                                </span>
-                              </div>
-                              <button
-                                type="button"
-                                className="expense-delete-btn"
-                                disabled={!isOnline || busyAction}
-                                onClick={() => void handleRevokeLicenseKey(lk.id)}
-                                aria-label={lk.label}
-                              >
-                                <Trash2 size={15} strokeWidth={2} aria-hidden="true" />
-                              </button>
-                            </div>
-                          ))}
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <form className="settings-inline-form" noValidate onSubmit={handleRedeemLicense}>
-                    <input
-                      type="text"
-                      className="text-input tabular"
-                      autoCapitalize="characters"
-                      spellCheck={false}
-                      placeholder={dict.settingsLicensePlaceholder}
-                      value={redeemCode}
-                      onChange={(e) => {
-                        setRedeemCode(e.target.value.toUpperCase());
-                        if (redeemError) setRedeemError(null);
-                      }}
-                    />
-                    <div className="form-error-slot" role="alert" aria-live="polite">
-                      {redeemError ? <p className="form-error">{redeemError}</p> : null}
-                    </div>
-                    <motion.button
-                      type="submit"
-                      className="secondary-action-btn"
-                      disabled={!isOnline || redeemBusy || redeemCode.trim().length < 6}
-                      whileTap={{ scale: 0.97 }}
-                    >
-                      <Crown size={15} strokeWidth={2} aria-hidden="true" />
-                      <span>{dict.settingsLicenseRedeemBtn}</span>
-                    </motion.button>
-                  </form>
-                )}
-              </section>
-            ) : null}
-
-            {/* Anonymous Privacy-First Telemetry, Manual Export & Privacy Policy */}
-            <section className="settings-section-group" aria-label={dict.settingsExportSection}>
-              <div className="settings-section-head">
-                <BarChart3 size={15} strokeWidth={1.9} aria-hidden="true" />
-                <h3 className="settings-section-title">{dict.settingsExportSection}</h3>
+            {/* ==================== 4. Данные и система ==================== */}
+            <section
+              className="settings-section-group is-major-section"
+              aria-label={dict.settingsSectionData}
+            >
+              <div className="settings-major-head">
+                <Database size={16} strokeWidth={2} aria-hidden="true" />
+                <h3 className="settings-major-title">{dict.settingsSectionData}</h3>
               </div>
+
+              <motion.button
+                type="button"
+                className="settings-link-row-btn"
+                whileTap={prefersReduced ? undefined : { scale: 0.985 }}
+                onClick={() => {
+                  haptic('tab');
+                  onClose();
+                  onOpenClients();
+                }}
+              >
+                <span className="settings-link-row-left">
+                  <Users size={16} strokeWidth={1.9} className="settings-link-icon" aria-hidden="true" />
+                  <span className="settings-item-name">{dict.clientsSectionTitle}</span>
+                  <span className="role-pill is-subtle tabular">{clientsCount}</span>
+                </span>
+                <span className="settings-link-row-right">
+                  <span>{dict.clientsOpenAction}</span>
+                  <ChevronRight size={16} strokeWidth={2} aria-hidden="true" />
+                </span>
+              </motion.button>
 
               <div className="two-col-grid">
                 <motion.button
@@ -1716,6 +1850,30 @@ export function SettingsSheet({
                 </motion.button>
               </div>
 
+              {!IS_PLAY_FLAVOR && updateInfo?.hasUpdate && updateInfo.downloadUrl ? (
+                <a
+                  href={updateInfo.downloadUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="secondary-action-btn"
+                  onClick={() => haptic('tap')}
+                >
+                  <Download size={16} strokeWidth={2} aria-hidden="true" />
+                  <span>{dict.updateAvailableLabel(updateInfo.latestVersion)}</span>
+                </a>
+              ) : !IS_PLAY_FLAVOR ? (
+                <motion.button
+                  type="button"
+                  className="secondary-action-btn"
+                  disabled={!isOnline || checkingUpdate}
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => void handleManualUpdateCheck()}
+                >
+                  <Download size={15} strokeWidth={2} aria-hidden="true" />
+                  <span>{dict.updateCheckBtn}</span>
+                </motion.button>
+              ) : null}
+
               <a
                 href={resolveApiUrl('/privacy')}
                 target="_blank"
@@ -1733,7 +1891,10 @@ export function SettingsSheet({
               <div className="settings-spotify-item">
                 <div className="settings-row-between settings-switch-row">
                   <div className="settings-text-col settings-notif-label">
-                    <span className="settings-item-name">{dict.settingsTelemetryLabel}</span>
+                    <span className="settings-item-name settings-tg-title-row">
+                      <BarChart3 size={15} strokeWidth={1.9} aria-hidden="true" />
+                      <span>{dict.settingsTelemetryLabel}</span>
+                    </span>
                     <span className="settings-item-meta">{dict.settingsTelemetryHint}</span>
                   </div>
                   <button
@@ -1771,24 +1932,6 @@ export function SettingsSheet({
                   </div>
                 ) : null}
               </div>
-            </section>
-
-            {/* Account & Logout: clean flat row + plan badge + coral Logout */}
-            <section className="settings-section-group" aria-label={dict.settingsAccountSection}>
-              <div className="settings-spotify-item">
-                <div className="settings-row-between">
-                  <div className="settings-text-col">
-                    <span className="settings-item-name">{user.displayName}</span>
-                    <span className="settings-item-meta">@{user.username}</span>
-                  </div>
-                  <div className="settings-inline-actions">
-                    <span className="role-pill">{planBadgeLabel}</span>
-                    {showSeparateRoleBadge ? (
-                      <span className="role-pill is-subtle">{roleBadgeLabel}</span>
-                    ) : null}
-                  </div>
-                </div>
-              </div>
 
               {confirmLogout ? (
                 <div className="settings-inline-form">
@@ -1815,46 +1958,6 @@ export function SettingsSheet({
                 </div>
               ) : (
                 <div className="settings-logout-zone">
-                  {!IS_PLAY_FLAVOR && updateInfo?.hasUpdate && updateInfo.downloadUrl ? (
-                    <a
-                      href={updateInfo.downloadUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="secondary-action-btn"
-                      onClick={() => haptic('tap')}
-                    >
-                      <Download size={16} strokeWidth={2} aria-hidden="true" />
-                      <span>{dict.updateAvailableLabel(updateInfo.latestVersion)}</span>
-                    </a>
-                  ) : !IS_PLAY_FLAVOR ? (
-                    <motion.button
-                      type="button"
-                      className="secondary-action-btn"
-                      disabled={!isOnline || checkingUpdate}
-                      whileTap={{ scale: 0.97 }}
-                      onClick={() => void handleManualUpdateCheck()}
-                    >
-                      <Download size={15} strokeWidth={2} aria-hidden="true" />
-                      <span>{dict.updateCheckBtn}</span>
-                    </motion.button>
-                  ) : null}
-
-                  {pinEnabled ? (
-                    <motion.button
-                      type="button"
-                      className="secondary-action-btn"
-                      whileTap={{ scale: 0.97 }}
-                      onClick={() => {
-                        haptic('tap');
-                        onClose();
-                        onLockNow();
-                      }}
-                    >
-                      <Lock size={16} strokeWidth={2} aria-hidden="true" />
-                      <span>{dict.settingsLockNow}</span>
-                    </motion.button>
-                  ) : null}
-
                   <motion.button
                     type="button"
                     className="settings-coral-logout-btn"

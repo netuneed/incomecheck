@@ -98,7 +98,7 @@ function extractCssZTokens(cssSource) {
 
 function extractThemePalettes(cssSource) {
   const selectors = new Set();
-  const regex = /\[data-(?:theme|aura-palette)=['"][^'"]+['"]\]/g;
+  const regex = /\[data-(?:theme|aura-palette|mono-accent|corners)=['"][^'"]+['"]\]/g;
   let match;
   while ((match = regex.exec(cssSource)) !== null) {
     selectors.add(match[0]);

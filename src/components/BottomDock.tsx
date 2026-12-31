@@ -11,7 +11,7 @@ export interface UnifiedPrimaryCta {
   key: string;
   label: string;
   icon?: 'plus' | 'none';
-  tone: 'primary' | 'velvet-received' | 'velvet-pending' | 'expenses-add';
+  tone: 'primary' | 'velvet-received' | 'velvet-pending' | 'expenses-add' | 'waiting-add';
   disabled?: boolean;
   formId?: string;
   onClick?: () => void;
@@ -59,7 +59,9 @@ export function BottomDock({
         ? ' is-velvet-pending-cta'
         : primaryCta.tone === 'expenses-add'
           ? ' is-expenses-add'
-          : '';
+          : primaryCta.tone === 'waiting-add'
+            ? ' is-waiting-add'
+            : '';
 
   return (
     <>
@@ -99,7 +101,13 @@ export function BottomDock({
               whileTap={prefersReduced || primaryCta.disabled ? undefined : { scale: 0.965 }}
               transition={TACTILE_SPRING}
             >
-              <AuraRipple tone={primaryCta.tone === 'expenses-add' ? 'ghost' : 'cta'} />
+              <AuraRipple
+                tone={
+                  primaryCta.tone === 'expenses-add' || primaryCta.tone === 'waiting-add'
+                    ? 'ghost'
+                    : 'cta'
+                }
+              />
               <AnimatePresence mode="wait" initial={false}>
                 <motion.span
                   key={primaryCta.key}
