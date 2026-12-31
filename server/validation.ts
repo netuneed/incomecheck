@@ -188,17 +188,43 @@ export const toggleExpensePaidSchema = z.object({
   targetPaid: z.boolean().optional()
 });
 
-export const createExpenseSchema = z.object({
-  id: z.string().uuid().optional(),
-  name: z.string().trim().min(1).max(60),
-  amount: z.number().finite().positive().max(100_000_000),
-  billingDay: z.number().int().min(1).max(31)
-});
+export const expenseKindSchema = z.enum(['recurring', 'one_time']);
+
+export const createExpenseSchema = z
+  .object({
+    id: z.string().uuid().optional(),
+    name: z.string().trim().min(1).max(60),
+    amount: z.number().finite().positive().max(100_000_000),
+    kind: expenseKindSchema.optional().default('recurring'),
+    billingDay: z.number().int().min(1).max(31).optional(),
+    month: monthQuerySchema.optional().nullable(),
+    expenseDate: z.string().regex(DATE_REGEX).optional().nullable()
+  })
+  .superRefine((data, ctx) => {
+    if (data.kind === 'one_time') {
+      if (!data.expenseDate && !data.month) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['expenseDate'],
+          message: 'One-time expense requires expenseDate or month'
+        });
+      }
+    } else if (data.billingDay === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['billingDay'],
+        message: 'Recurring expense requires billingDay (1-31)'
+      });
+    }
+  });
 
 export const updateExpenseSchema = z.object({
   name: z.string().trim().min(1).max(60).optional(),
   amount: z.number().finite().positive().max(100_000_000).optional(),
-  billingDay: z.number().int().min(1).max(31).optional()
+  kind: expenseKindSchema.optional(),
+  billingDay: z.number().int().min(1).max(31).optional(),
+  month: monthQuerySchema.optional().nullable(),
+  expenseDate: z.string().regex(DATE_REGEX).optional().nullable()
 });
 
 export const senderRuleRoleSchema = z.enum(['work', 'personal', 'colleague_split', 'ignore']);

@@ -26,7 +26,14 @@ import {
   updateExpense,
   updateNotificationPreferences
 } from './lib/api';
-import { checkForAppUpdate, IS_PLAY_FLAVOR, type AppUpdateInfo } from './lib/appUpdates';
+import {
+  checkForAppUpdate,
+  dismissUpdateVersion,
+  getDismissedUpdateVersion,
+  IS_PLAY_FLAVOR,
+  shouldPromptUpdateSheet,
+  type AppUpdateInfo
+} from './lib/appUpdates';
 import { findMatchingClientByName, getEntryDisplayTitle, normalizeClientKey } from './lib/contacts';
 import { formatMoney, getTodayYmd, shiftMonth } from './lib/format';
 import {
@@ -119,6 +126,7 @@ import { PartialPaySheet } from './components/PartialPaySheet';
 import { ContactPickerDisclaimerSheet } from './components/ContactPickerDisclaimerSheet';
 import { DeleteAccountSheet } from './components/DeleteAccountSheet';
 import { TopToast, type TopToastData } from './components/TopToast';
+import { UpdateSheet } from './components/UpdateSheet';
 
 function loadPrefs(): UserPrefs {
   const storedHaptic = getHapticMode();
@@ -207,6 +215,7 @@ export function App() {
   const isDesktop = useIsDesktop();
 
   const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
+  const [updateSheetOpen, setUpdateSheetOpen] = useState(false);
   const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false);
 
   const [contactDisclaimerOpen, setContactDisclaimerOpen] = useState(false);
@@ -572,6 +581,11 @@ export function App() {
       if (dispatchAndroidBackStack()) {
         return true;
       }
+      if (updateSheetOpen) {
+        setUpdateSheetOpen(false);
+        haptic('tap');
+        return true;
+      }
       if (deleteAccountOpen) {
         setDeleteAccountOpen(false);
         haptic('tap');
@@ -634,22 +648,52 @@ export function App() {
     partialEntry,
     settingsOpen,
     topMonthMenuOpen,
+    updateSheetOpen,
     waitingOpen
   ]);
 
-  // Anonymous daily app_open counter (opt-out in Settings, zero PII) + Direct APK update check
+  const runAppUpdateCheck = useCallback(
+    async (options?: { forceOpen?: boolean; signal?: AbortSignal }) => {
+      if (IS_PLAY_FLAVOR) return;
+      const info = await checkForAppUpdate(options?.signal);
+      if (!info) return;
+      setUpdateInfo(info);
+      if (shouldPromptUpdateSheet(info, getDismissedUpdateVersion(), Boolean(options?.forceOpen))) {
+        setUpdateSheetOpen(true);
+      }
+    },
+    []
+  );
+
+  // Anonymous daily app_open counter (opt-out in Settings, zero PII) + Direct APK update check (startup, resume & push tap)
   useEffect(() => {
     if (!authUser || pinLocked) return;
     trackAnonymousEvent('app_open');
     if (IS_PLAY_FLAVOR) return;
     const controller = new AbortController();
-    void checkForAppUpdate(controller.signal).then((info) => {
-      if (info?.hasUpdate) {
-        setUpdateInfo(info);
-      }
+    const win = window as Window & { __incomecheckOpenUpdateSheet?: boolean };
+    const openedFromPush = Boolean(win.__incomecheckOpenUpdateSheet);
+    if (openedFromPush) {
+      win.__incomecheckOpenUpdateSheet = false;
+    }
+    void runAppUpdateCheck({ forceOpen: openedFromPush, signal: controller.signal });
+
+    const onPushOpenUpdateSheet = () => {
+      win.__incomecheckOpenUpdateSheet = false;
+      void runAppUpdateCheck({ forceOpen: true });
+    };
+    window.addEventListener('incomecheck:open-update-sheet', onPushOpenUpdateSheet);
+
+    const unsubResumeUpdate = subscribeNativeAppResume(() => {
+      void runAppUpdateCheck({ forceOpen: false });
     });
-    return () => controller.abort();
-  }, [authUser, pinLocked]);
+
+    return () => {
+      controller.abort();
+      window.removeEventListener('incomecheck:open-update-sheet', onPushOpenUpdateSheet);
+      unsubResumeUpdate();
+    };
+  }, [authUser, pinLocked, runAppUpdateCheck]);
 
   // Hydrate notification preferences (local immediate + background sync with graceful v0.6.0 404 fallback)
   useEffect(() => {
@@ -935,6 +979,7 @@ export function App() {
     setSettingsOpen(false);
     setDeleteAccountOpen(false);
     setContactDisclaimerOpen(false);
+    setUpdateSheetOpen(false);
     setSheetPrimaryCta(null);
     setCloseSheetsSignal((s) => s + 1);
   }, []);
@@ -1579,7 +1624,8 @@ export function App() {
     clientsSheetOpen ||
     deleteAccountOpen ||
     Boolean(partialEntry) ||
-    contactDisclaimerOpen;
+    contactDisclaimerOpen ||
+    updateSheetOpen;
   const anyOverlayOpen = anyBottomSheetOpen || topMonthMenuOpen;
   const navTone: 'dark' | 'velvet-light' =
     prefs.theme === 'aura' && (addOpen || Boolean(partialEntry)) ? 'velvet-light' : 'dark';
@@ -1601,6 +1647,7 @@ export function App() {
     clientsSheetOpen ||
     deleteAccountOpen ||
     contactDisclaimerOpen ||
+    updateSheetOpen ||
     topMonthMenuOpen;
 
   const unifiedPrimaryCta: UnifiedPrimaryCta =
@@ -1733,16 +1780,17 @@ export function App() {
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
               >
-                <a
-                  href={updateInfo.downloadUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  type="button"
                   className="update-status-pill"
-                  onClick={() => haptic('tap')}
+                  onClick={() => {
+                    haptic('tap');
+                    setUpdateSheetOpen(true);
+                  }}
                 >
                   <Download size={14} strokeWidth={2.2} aria-hidden="true" />
                   <span>{dict.updateAvailableLabel(updateInfo.latestVersion)}</span>
-                </a>
+                </button>
                 <button
                   type="button"
                   className="update-dismiss-btn"
@@ -1951,6 +1999,12 @@ export function App() {
           setActiveTab('clients');
         }}
         onRequestDeleteAccount={() => setDeleteAccountOpen(true)}
+        onOpenUpdateSheet={() => {
+          if (!IS_PLAY_FLAVOR) {
+            setSettingsOpen(false);
+            setUpdateSheetOpen(true);
+          }
+        }}
         onUserUpdated={(nextUser) => {
           setAuthUser(nextUser);
           saveLastUser(nextUser);
@@ -1971,6 +2025,7 @@ export function App() {
       <ExpensesSheet
         open={expensesOpen}
         month={selectedMonth}
+        today={dashboard?.today ?? todayYmd}
         theme={prefs.theme}
         currency={prefs.currency}
         expenses={dashboard?.expenses ?? []}
@@ -2080,6 +2135,21 @@ export function App() {
         onConfirmDelete={handleDeleteAccount}
         onClose={() => setDeleteAccountOpen(false)}
       />
+
+      {!IS_PLAY_FLAVOR ? (
+        <UpdateSheet
+          open={updateSheetOpen}
+          updateInfo={updateInfo}
+          dict={dict}
+          onDismissLater={() => {
+            if (updateInfo?.latestVersion) {
+              dismissUpdateVersion(updateInfo.latestVersion);
+            }
+            setUpdateSheetOpen(false);
+          }}
+          onClose={() => setUpdateSheetOpen(false)}
+        />
+      ) : null}
     </MotionConfig>
   );
 }

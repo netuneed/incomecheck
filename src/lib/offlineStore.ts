@@ -1,4 +1,9 @@
-import type { AuthUser, DashboardPayload, EntryItem, ExpenseItem, OfflineOp } from '../types/finance';
+import type { AuthUser, DashboardPayload, EntryItem, OfflineOp } from '../types/finance';
+import {
+  applyExpenseCreateToMonthList,
+  applyExpenseUpdateToMonthList,
+  filterExpensesForMonth
+} from './expenseRules';
 import { clampBillingDay, getTodayYmd } from './format';
 import { clearNativeSessionToken } from './nativeBridge';
 import { clearPinForUser } from './pinCrypto';
@@ -92,16 +97,20 @@ export function getCachedDashboard(userId: string, month: string): DashboardPayl
   }
   const availableKeys = Object.keys(blob.months);
   if (availableKeys.length === 0) return null;
-  // Clone another cached month's cross-month pending entries & expenses for offline month browsing
+  // Clone another cached month's cross-month pending entries & recurring expenses for offline month browsing
   const fallback = blob.months[availableKeys[0]];
+  const monthExpenses = filterExpensesForMonth(fallback.expenses, month).map((e) => ({
+    ...e,
+    paid: false,
+    paidAt: null
+  }));
   return recomputeDashboardTotals({
     ...fallback,
     month,
     today: getTodayYmd(),
     receivedTotal: 0,
     receivedEntries: [],
-    afterExpenses: -fallback.expensesTotal,
-    expenses: fallback.expenses.map((e) => ({ ...e, paid: false, paidAt: null })),
+    expenses: monthExpenses,
     expensesPaidTotal: 0
   });
 }
@@ -204,8 +213,11 @@ function recomputeDashboardTotals(dash: DashboardPayload): DashboardPayload {
   const expensesPaidTotal = dash.expenses.reduce((acc, item) => acc + (item.paid ? item.amount : 0), 0);
   const isCurrentMonth = dash.month === dash.today.slice(0, 7);
   const referenceDay = isCurrentMonth ? Number(dash.today.slice(8, 10)) || 1 : 1;
+  const unpaidRecurring = dash.expenses.filter((e) => !e.paid && e.kind !== 'one_time');
   const unpaid = dash.expenses.filter((e) => !e.paid);
   const nextExpense =
+    unpaidRecurring.find((e) => clampBillingDay(e.billingDay, dash.month) >= referenceDay) ??
+    unpaidRecurring[0] ??
     unpaid.find((e) => clampBillingDay(e.billingDay, dash.month) >= referenceDay) ??
     unpaid[0] ??
     dash.expenses[0] ??
@@ -428,34 +440,12 @@ export function applyOfflineOpToDashboard(
   }
 
   if (op.kind === 'create_expense') {
-    const created: ExpenseItem = {
-      id: op.payload.id,
-      name: op.payload.name,
-      amount: op.payload.amount,
-      billingDay: op.payload.billingDay,
-      paid: false,
-      paidAt: null
-    };
-    const nextExpenses = [...current.expenses, created].sort(
-      (a, b) => a.billingDay - b.billingDay || b.amount - a.amount
-    );
+    const nextExpenses = applyExpenseCreateToMonthList(current.expenses, op.payload, selectedMonth);
     return recomputeDashboardTotals({ ...current, expenses: nextExpenses });
   }
 
   if (op.kind === 'update_expense') {
-    const { expenseId, name, amount, billingDay } = op.payload;
-    const nextExpenses = current.expenses
-      .map((exp) =>
-        exp.id === expenseId
-          ? {
-              ...exp,
-              name: name ?? exp.name,
-              amount: amount ?? exp.amount,
-              billingDay: billingDay ?? exp.billingDay
-            }
-          : exp
-      )
-      .sort((a, b) => a.billingDay - b.billingDay || b.amount - a.amount);
+    const nextExpenses = applyExpenseUpdateToMonthList(current.expenses, op.payload, selectedMonth);
     return recomputeDashboardTotals({ ...current, expenses: nextExpenses });
   }
 

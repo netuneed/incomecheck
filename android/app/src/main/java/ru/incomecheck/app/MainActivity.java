@@ -1,5 +1,6 @@
 package ru.incomecheck.app;
 
+import android.content.Intent;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
@@ -28,8 +29,20 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ExternalBrowserPlugin.class);
         registerPlugin(FileExportPlugin.class);
         super.onCreate(savedInstanceState);
+        UpdateScheduler.schedulePeriodicCheck(getApplicationContext());
+        UpdateScheduler.handleLaunchIntent(getIntent());
         applyTransparentEdgeToEdge();
         installInsetBridge();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        UpdateScheduler.handleLaunchIntent(intent);
+        if (this.bridge != null && this.bridge.getWebView() != null) {
+            UpdateScheduler.dispatchPendingOpen(this.bridge.getWebView());
+        }
     }
 
     @Override
@@ -37,6 +50,9 @@ public class MainActivity extends BridgeActivity {
         super.onResume();
         applyTransparentEdgeToEdge();
         pushInsetsToWebView();
+        if (this.bridge != null && this.bridge.getWebView() != null) {
+            UpdateScheduler.dispatchPendingOpen(this.bridge.getWebView());
+        }
     }
 
     @Override
@@ -131,5 +147,6 @@ public class MainActivity extends BridgeActivity {
             (lastImeOpen ? "true" : "false") + ",heightDp:" + lastImeHeightDp + "}}));" +
             "}catch(e){}";
         webView.post(() -> webView.evaluateJavascript(js, null));
+        UpdateScheduler.dispatchPendingOpen(webView);
     }
 }

@@ -109,7 +109,11 @@ function extractThemePalettes(cssSource) {
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const frontendFiles = walkFiles(path.join(ROOT, 'src'), ['.ts', '.tsx']);
 const serverFiles = walkFiles(path.join(ROOT, 'server'), ['.ts']);
-const androidJavaFiles = walkFiles(path.join(ROOT, 'android', 'app', 'src', 'main', 'java'), ['.java']);
+const androidJavaFiles = [
+  ...walkFiles(path.join(ROOT, 'android', 'app', 'src', 'main', 'java'), ['.java']),
+  ...walkFiles(path.join(ROOT, 'android', 'app', 'src', 'direct', 'java'), ['.java']),
+  ...walkFiles(path.join(ROOT, 'android', 'app', 'src', 'play', 'java'), ['.java'])
+];
 
 const appTs = fs.readFileSync(path.join(ROOT, 'server', 'app.ts'), 'utf8');
 const dbTs = fs.readFileSync(path.join(ROOT, 'server', 'db.ts'), 'utf8');

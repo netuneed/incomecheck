@@ -84,8 +84,8 @@ export function WaitingListCard({
           onOpenWaitingSheet();
         }}
       >
-        <h2 className="card-title-label">{dict.waitingTitle}</h2>
-        <div className="waiting-header-right">
+        <div className="waiting-header-left">
+          <h2 className="card-title-label">{dict.waitingTitle}</h2>
           <div className="waiting-summary tabular">
             <span className="waiting-summary-sum">
               <NumberFlow
@@ -101,10 +101,10 @@ export function WaitingListCard({
             <DotSep />
             <span className="waiting-summary-count">{entries.length}</span>
           </div>
-          <span className="waiting-expand-pill" aria-hidden="true">
-            <ChevronRight size={14} strokeWidth={2.2} />
-          </span>
         </div>
+        <span className="waiting-expand-pill" aria-hidden="true">
+          <ChevronRight size={14} strokeWidth={2.2} />
+        </span>
       </button>
 
       {entries.length === 0 ? (

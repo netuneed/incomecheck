@@ -69,10 +69,17 @@ export interface CopyDictionary {
   expensesPaidCount: (paid: number, total: number) => string;
   billingDayLabel: (day: number) => string;
   expenseAddToggle: string;
+  expenseKindOneTime: string;
+  expenseKindRecurring: string;
   expenseNameLabel: string;
   expenseNamePlaceholder: string;
+  expenseOneTimeNamePlaceholder: string;
   expenseAmountLabel: (symbol: string) => string;
   expenseDayLabel: string;
+  expenseDateLabel: string;
+  expenseOneTimeBadge: string;
+  expensesGroupOneTime: string;
+  expensesGroupRecurring: string;
   expenseAddSubmit: string;
   expenseEditAria: (name: string) => string;
   expenseEditSubmit: string;
@@ -171,6 +178,7 @@ export interface CopyDictionary {
   authSwitchToRegisterAction: string;
   validationAmountPositive: string;
   validationExpenseFields: string;
+  validationExpenseOneTimeFields: string;
   validationPinFourDigits: string;
   // Haptics & Notifications in Settings
   settingsHapticsLabel: string;
@@ -316,6 +324,11 @@ export interface CopyDictionary {
   settingsOwnerMetricsToday: string;
   settingsOwnerMetrics7d: string;
   updateAvailableLabel: (version: string) => string;
+  updateSheetTitle: (version: string) => string;
+  updateSheetSubtitle: string;
+  updateSheetNotesLabel: string;
+  updateInstallBtn: string;
+  updateLaterBtn: string;
   updateDownloadBtn: string;
   updateCheckBtn: string;
   updateUpToDateToast: string;
@@ -596,11 +609,18 @@ const RU_BASE: CopyDictionary = {
   expensesSheetTitle: 'Расходники и подписки',
   expensesPaidCount: (paid, total) => `Оплачено ${paid} из ${total}`,
   billingDayLabel: (day) => `${day}-е число`,
-  expenseAddToggle: 'Добавить расходник',
+  expenseAddToggle: 'Добавить расход',
+  expenseKindOneTime: 'Разовый',
+  expenseKindRecurring: 'Ежемесячный',
   expenseNameLabel: 'Название',
   expenseNamePlaceholder: 'Интернет, сервер, подписка',
+  expenseOneTimeNamePlaceholder: 'Бензин, перекус на смене...',
   expenseAmountLabel: (symbol) => `Сумма, ${symbol}`,
   expenseDayLabel: 'День списания',
+  expenseDateLabel: 'Дата расхода',
+  expenseOneTimeBadge: 'Разовый',
+  expensesGroupOneTime: 'Разовые в этом месяце',
+  expensesGroupRecurring: 'Ежемесячные',
   expenseAddSubmit: 'Добавить',
   expenseEditAria: (name) => `Изменить расходник ${name}`,
   expenseEditSubmit: 'Сохранить',
@@ -698,6 +718,7 @@ const RU_BASE: CopyDictionary = {
   authSwitchToRegisterAction: 'Создать аккаунт',
   validationAmountPositive: 'Укажите сумму больше 0',
   validationExpenseFields: 'Укажите название, сумму и день (1-31)',
+  validationExpenseOneTimeFields: 'Укажите название, сумму и дату',
   validationPinFourDigits: 'Введите ровно 4 цифры',
   settingsHapticsLabel: 'Виброотдача',
   hapticsOff: 'Выкл',
@@ -847,7 +868,12 @@ const RU_BASE: CopyDictionary = {
   settingsOwnerMetricsPro: 'Pro',
   settingsOwnerMetricsToday: 'Сегодня',
   settingsOwnerMetrics7d: 'За 7 дней',
-  updateAvailableLabel: (version) => `Доступна версия ${version}`,
+  updateAvailableLabel: (version) => `Доступна версия v${version.replace(/^v/i, '')}`,
+  updateSheetTitle: (version) => `Доступна версия v${version.replace(/^v/i, '')}`,
+  updateSheetSubtitle: 'Свежий релиз готов к установке поверх текущей версии без потери данных.',
+  updateSheetNotesLabel: 'Что нового',
+  updateInstallBtn: 'Скачать и установить',
+  updateLaterBtn: 'Позже',
   updateDownloadBtn: 'Скачать APK',
   updateCheckBtn: 'Проверить обновления',
   updateUpToDateToast: 'Установлена актуальная версия',
@@ -1042,10 +1068,17 @@ const EN_DICT: CopyDictionary = {
   expensesPaidCount: (paid, total) => `${paid} of ${total} paid`,
   billingDayLabel: (day) => `Day ${day}`,
   expenseAddToggle: 'Add expense',
+  expenseKindOneTime: 'One-time',
+  expenseKindRecurring: 'Monthly',
   expenseNameLabel: 'Name',
   expenseNamePlaceholder: 'Internet, hosting, subscription',
+  expenseOneTimeNamePlaceholder: 'Fuel, shift lunch, supplies...',
   expenseAmountLabel: (symbol) => `Amount, ${symbol}`,
   expenseDayLabel: 'Billing day',
+  expenseDateLabel: 'Expense date',
+  expenseOneTimeBadge: 'One-time',
+  expensesGroupOneTime: 'One-time this month',
+  expensesGroupRecurring: 'Monthly',
   expenseAddSubmit: 'Add',
   expenseEditAria: (name) => `Edit expense ${name}`,
   expenseEditSubmit: 'Save',
@@ -1143,6 +1176,7 @@ const EN_DICT: CopyDictionary = {
   authSwitchToRegisterAction: 'Create account',
   validationAmountPositive: 'Enter an amount above 0',
   validationExpenseFields: 'Fill in name, amount, and day (1-31)',
+  validationExpenseOneTimeFields: 'Fill in name, amount, and date',
   validationPinFourDigits: 'Enter exactly 4 digits',
   settingsHapticsLabel: 'Haptics',
   hapticsOff: 'Off',
@@ -1292,7 +1326,12 @@ const EN_DICT: CopyDictionary = {
   settingsOwnerMetricsPro: 'Pro',
   settingsOwnerMetricsToday: 'Today',
   settingsOwnerMetrics7d: 'Last 7d',
-  updateAvailableLabel: (version) => `Version ${version} available`,
+  updateAvailableLabel: (version) => `Version v${version.replace(/^v/i, '')} available`,
+  updateSheetTitle: (version) => `Version v${version.replace(/^v/i, '')} available`,
+  updateSheetSubtitle: 'The new release installs right over your current app without losing data.',
+  updateSheetNotesLabel: 'Release notes',
+  updateInstallBtn: 'Download & install',
+  updateLaterBtn: 'Later',
   updateDownloadBtn: 'Download APK',
   updateCheckBtn: 'Check for updates',
   updateUpToDateToast: 'You are on the latest version',

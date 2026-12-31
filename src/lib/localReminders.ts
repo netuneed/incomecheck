@@ -2,6 +2,7 @@ import type { LocalNotificationSchema } from '@capacitor/local-notifications';
 import type { CopyDictionary } from '../i18n/dictionary';
 import type { CurrencyCode, DashboardPayload, NotificationPrefs } from '../types/finance';
 import { getEntryDisplayTitle } from './contacts';
+import { selectExpensesForReminders } from './expenseRules';
 import { clampBillingDay, formatMoney } from './format';
 import {
   NOTIFICATION_CHANNEL_ID,
@@ -222,8 +223,7 @@ export async function syncLocalReminders(
     }
 
     if (prefs.expensesEnabled) {
-      for (const expense of dashboard.expenses) {
-        if (expense.paid) continue;
+      for (const expense of selectExpensesForReminders(dashboard.expenses)) {
         const fireAt = nextExpenseDate(expense.billingDay, now, hour, minute);
         if (fireAt.getTime() > horizonMs) continue;
         const fireMonth = `${fireAt.getFullYear()}-${String(fireAt.getMonth() + 1).padStart(2, '0')}`;

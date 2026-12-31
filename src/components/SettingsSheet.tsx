@@ -112,6 +112,7 @@ interface SettingsSheetProps {
   onUpdateNotifPrefs: (patch: Partial<NotificationPrefs>) => Promise<void>;
   onOpenClients: () => void;
   onRequestDeleteAccount: () => void;
+  onOpenUpdateSheet?: () => void;
   onUserUpdated: (user: AuthUser) => void;
   onUpdateInfoChanged: (info: AppUpdateInfo | null) => void;
   onPinChanged: (enabled: boolean) => void;
@@ -156,6 +157,7 @@ export function SettingsSheet({
   onUpdateNotifPrefs,
   onOpenClients,
   onRequestDeleteAccount,
+  onOpenUpdateSheet,
   onUserUpdated,
   onUpdateInfoChanged,
   onPinChanged,
@@ -694,7 +696,11 @@ export function SettingsSheet({
       onUpdateInfoChanged(info);
       if (info?.hasUpdate) {
         haptic('confirm');
-        onToast(dict.updateAvailableLabel(info.latestVersion), 'info');
+        if (info.downloadUrl && onOpenUpdateSheet) {
+          onOpenUpdateSheet();
+        } else {
+          onToast(dict.updateAvailableLabel(info.latestVersion), 'info');
+        }
       } else {
         onToast(dict.updateUpToDateToast, 'info');
       }
@@ -774,7 +780,7 @@ export function SettingsSheet({
 
   const localNotifActive = notifPrefs.channel === 'app' || notifPrefs.channel === 'both';
   const showAndroidDeniedHint = nativePlatform && localNotifActive && notifPerm === 'denied';
-  const appVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.9.7';
+  const appVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.9.8';
   const showPalettePicker = prefs.theme !== 'swiss';
   const showMonoAccentPicker = showPalettePicker && prefs.auraPalette === 'mono';
 
@@ -1851,16 +1857,20 @@ export function SettingsSheet({
               </div>
 
               {!IS_PLAY_FLAVOR && updateInfo?.hasUpdate && updateInfo.downloadUrl ? (
-                <a
-                  href={updateInfo.downloadUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <motion.button
+                  type="button"
                   className="secondary-action-btn"
-                  onClick={() => haptic('tap')}
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => {
+                    haptic('tap');
+                    if (onOpenUpdateSheet) {
+                      onOpenUpdateSheet();
+                    }
+                  }}
                 >
                   <Download size={16} strokeWidth={2} aria-hidden="true" />
                   <span>{dict.updateAvailableLabel(updateInfo.latestVersion)}</span>
-                </a>
+                </motion.button>
               ) : !IS_PLAY_FLAVOR ? (
                 <motion.button
                   type="button"

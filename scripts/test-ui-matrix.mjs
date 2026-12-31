@@ -165,9 +165,11 @@ async function registerAndSeed(baseUrl, username, password, populated) {
     createdClients.push(json.client ?? json);
   }
 
+  const todayDay = String(Math.min(now.getDate(), 28)).padStart(2, '0');
   const expenses = [
-    { name: 'Аренда квартиры', amount: 11000, billingDay: 31 },
-    { name: 'Нейронки и хостинг', amount: 2000, billingDay: 15 }
+    { name: 'Аренда квартиры', amount: 11000, billingDay: 31, kind: 'recurring' },
+    { name: 'Нейронки и хостинг', amount: 2000, billingDay: 15, kind: 'recurring' },
+    { name: 'Бензин на смену', amount: 1400, kind: 'one_time', expenseDate: `${y}-${m}-${todayDay}` }
   ];
   for (const exp of expenses) {
     const res = await fetch(`${baseUrl}/api/expenses`, {
@@ -410,7 +412,7 @@ async function main() {
   try {
     const health = await waitForHealth(baseUrl);
     assert.equal(health.ok, true);
-    assert.equal(health.version, '0.9.7');
+    assert.equal(health.version, '0.9.8');
 
     const emptyCookie = await registerAndSeed(baseUrl, 'matrix_empty_u', 'MatrixPass123!', false);
     const fullCookie = await registerAndSeed(baseUrl, 'matrix_full_u', 'MatrixPass123!', true);
@@ -567,21 +569,53 @@ async function main() {
         );
       }
 
-      // Verify compact EXPENSES card geometry on populated home
+      // Verify compact vertically-centered EXPENSES card & WAITING header layout + CTA rim light on populated home
       if (st.id === 'populated' && lang === 'ru') {
-        const expCheck = await page.evaluate(() => {
+        const homeCardCheck = await page.evaluate(() => {
           const card = document.querySelector('.expenses-card');
-          if (!card) return null;
-          const rect = card.getBoundingClientRect();
-          const hasNext = Boolean(card.querySelector('.expenses-card-next'));
-          const text = (card.textContent || '').trim();
-          return { height: Math.round(rect.height), hasNext, text };
+          const sumEl = card?.querySelector('.expenses-sum-line');
+          const leftStack = card?.querySelector('.expenses-left-stack');
+          const waitTitle = document.querySelector('.waiting-header-left .card-title-label');
+          const waitSummary = document.querySelector('.waiting-header-left .waiting-summary');
+          const ctaBtn = document.querySelector('.dock-add-btn, .desktop-sidebar-cta');
+          if (!card || !sumEl || !leftStack || !waitTitle || !waitSummary) return null;
+          const rCard = card.getBoundingClientRect();
+          const rSum = sumEl.getBoundingClientRect();
+          const rLeft = leftStack.getBoundingClientRect();
+          const rWaitTitle = waitTitle.getBoundingClientRect();
+          const rWaitSummary = waitSummary.getBoundingClientRect();
+          const cardMidY = rCard.top + rCard.height / 2;
+          const sumMidY = rSum.top + rSum.height / 2;
+          const leftMidY = rLeft.top + rLeft.height / 2;
+          const ctaShadow = ctaBtn ? window.getComputedStyle(ctaBtn).boxShadow : '';
+          return {
+            height: Math.round(rCard.height),
+            hasNext: Boolean(card.querySelector('.expenses-card-next')),
+            sumCenterDelta: Math.abs(sumMidY - cardMidY),
+            leftCenterDelta: Math.abs(leftMidY - cardMidY),
+            summaryBelowTitle: rWaitSummary.top >= rWaitTitle.bottom - 2,
+            ctaHasInsetRim: ctaShadow.includes('inset')
+          };
         });
-        assert.ok(expCheck, `[${label}] .expenses-card not found`);
-        assert.equal(expCheck.hasNext, false, `[${label}] .expenses-card-next must be removed`);
+        assert.ok(homeCardCheck, `[${label}] Missing EXPENSES / WAITING card structure`);
+        assert.equal(homeCardCheck.hasNext, false, `[${label}] .expenses-card-next must be removed`);
         assert.ok(
-          expCheck.height >= 80 && expCheck.height <= 126,
-          `[${label}] Compact EXPENSES card height out of range: ${expCheck.height}px`
+          homeCardCheck.height >= 80 && homeCardCheck.height <= 122,
+          `[${label}] Compact EXPENSES card height out of range: ${homeCardCheck.height}px`
+        );
+        assert.ok(
+          homeCardCheck.sumCenterDelta <= 6 && homeCardCheck.leftCenterDelta <= 6,
+          `[${label}] EXPENSES left/right must be vertically centered (sumDelta=${homeCardCheck.sumCenterDelta}, leftDelta=${homeCardCheck.leftCenterDelta})`
+        );
+        assert.equal(
+          homeCardCheck.summaryBelowTitle,
+          true,
+          `[${label}] WAITING summary must sit directly below title`
+        );
+        assert.equal(
+          homeCardCheck.ctaHasInsetRim,
+          true,
+          `[${label}] Primary CTA must have inset rim light shadow`
         );
       }
 
@@ -871,7 +905,7 @@ async function main() {
           await page.locator('.settings-hero-close').click();
           await page.waitForTimeout(300);
 
-          // E. Check ExpensesSheet, History & Clients on aura-multi 390x844
+          // E. Check ExpensesSheet (one-time + recurring + add form), History & UpdateSheet on aura-multi 390x844
           if (tc.id === 'aura-multi' && vp.name === '390x844') {
             await page.locator('.expenses-card').click();
             await waitForSheetSettled(page, '.vaul-content.is-expenses-sheet');
@@ -880,7 +914,19 @@ async function main() {
               language: lang,
               expectSheet: true
             });
+            const hasOneTimeBadge = await page.locator('.expense-kind-badge').count();
+            assert.ok(hasOneTimeBadge >= 1, `[${label}:expenses-sheet] Expected one-time expense badge`);
             await snap(page, '15_mobile_expenses_sheet.png');
+
+            // Open Add Expense form (Разовый | Ежемесячный toggle + OledDatePicker)
+            await page.locator('.dock-add-btn').click();
+            await page.waitForTimeout(340);
+            await checkLayoutInvariants(page, `${label}:expenses-add-form`, {
+              theme: tc.theme,
+              language: lang,
+              expectSheet: true
+            });
+            await snap(page, '15b_mobile_expenses_add_onetime.png');
             await page.locator('.vaul-content.is-expenses-sheet .sheet-close-btn').click();
             await page.waitForTimeout(360);
 
@@ -889,6 +935,33 @@ async function main() {
             await page.waitForTimeout(260);
             await checkLayoutInvariants(page, `${label}:history`, { theme: tc.theme, language: lang });
             await snap(page, '16_mobile_history_aura_multi.png');
+
+            // F. Exercise OLED UpdateSheet via mocked newer version response + push event
+            await page.route('**/api/app/version', async (route) => {
+              await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                  latestVersion: '0.9.9',
+                  currentServerVersion: '0.9.8',
+                  downloadUrl: 'https://github.com/netuneed/incomecheck/releases/latest',
+                  releaseNotes: '- Разовые расходы в EXPENSES\n- Обновленная Светлая тема и пуш обновлений'
+                })
+              });
+            });
+            await page.evaluate(() => {
+              window.dispatchEvent(new CustomEvent('incomecheck:open-update-sheet'));
+            });
+            await waitForSheetSettled(page, '.vaul-content.is-update-sheet');
+            await checkLayoutInvariants(page, `${label}:update-sheet`, {
+              theme: tc.theme,
+              language: lang,
+              expectSheet: true
+            });
+            await snap(page, '28_mobile_update_sheet.png');
+            await page.locator('.vaul-content.is-update-sheet .secondary-action-btn').click();
+            await page.waitForTimeout(320);
+            await page.unroute('**/api/app/version');
           }
         }
       }

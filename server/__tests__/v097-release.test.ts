@@ -342,6 +342,6 @@ test('v0.9.7 static anti-regression checks: no semantic, no extra Hero anims, sq
   assert.ok(appCss.includes('--glow-rim-cta:'), 'app.css must declare directional --glow-rim-cta token');
   assert.ok(waitingSheetTsx.includes('export function WaitingSheet'), 'WaitingSheet component must exist');
   assert.equal(waitingSheetTsx.includes('shouldScaleBackground'), false, 'WaitingSheet must not use shouldScaleBackground');
-  assert.ok(buildGradle.includes('versionCode 16'), 'android/app/build.gradle must have versionCode 16');
-  assert.ok(buildGradle.includes('versionName "0.9.7"'), 'android/app/build.gradle must have versionName "0.9.7"');
+  assert.ok(buildGradle.includes('versionCode 17'), 'android/app/build.gradle must have versionCode 17');
+  assert.ok(buildGradle.includes('versionName "0.9.8"'), 'android/app/build.gradle must have versionName "0.9.8"');
 });

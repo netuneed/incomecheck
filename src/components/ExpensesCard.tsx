@@ -61,11 +61,8 @@ export function ExpensesCard({
     >
       <AuraRipple tone="expenses" onPulse={onWavePulse} />
 
-      <div className="expenses-compact-top">
+      <div className="expenses-left-stack">
         <h2 className="expenses-compact-title">{dict.expensesTitle}</h2>
-      </div>
-
-      <div className="expenses-compact-row">
         <span
           className={
             afterExpenses < 0
@@ -84,19 +81,19 @@ export function ExpensesCard({
             respectMotionPreference
           />
         </span>
-
-        <span className="expenses-sum-line tabular">
-          <NumberFlow
-            value={Math.round(expensesTotal)}
-            locales={dict.locale}
-            format={{ useGrouping: true, maximumFractionDigits: 0 }}
-            suffix={` ${currencySymbol}`}
-            spinTiming={NUMBER_SPIN_TIMING}
-            transformTiming={NUMBER_TRANSFORM_TIMING}
-            respectMotionPreference
-          />
-        </span>
       </div>
+
+      <span className="expenses-sum-line tabular">
+        <NumberFlow
+          value={Math.round(expensesTotal)}
+          locales={dict.locale}
+          format={{ useGrouping: true, maximumFractionDigits: 0 }}
+          suffix={` ${currencySymbol}`}
+          spinTiming={NUMBER_SPIN_TIMING}
+          transformTiming={NUMBER_TRANSFORM_TIMING}
+          respectMotionPreference
+        />
+      </span>
     </motion.button>
   );
 }

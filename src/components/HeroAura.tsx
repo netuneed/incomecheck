@@ -45,11 +45,11 @@ function readWaveColorTokens(theme: ThemeId): WaveColorTokens {
         }
       : theme === 'white'
         ? {
-            primaryRgb: '45, 114, 86',
-            secondaryRgb: '154, 78, 128',
-            tertiaryRgb: '64, 110, 212',
-            coreRgb: '34, 92, 68',
-            axisRgb: '48, 86, 70',
+            primaryRgb: '32, 12, 24',
+            secondaryRgb: '58, 28, 46',
+            tertiaryRgb: '20, 18, 22',
+            coreRgb: '18, 8, 16',
+            axisRgb: '42, 22, 34',
             glowAlphaMul: 0.72
           }
         : {

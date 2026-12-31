@@ -62,6 +62,7 @@ import {
   type ApiTokenRow,
   type ClientRow,
   type EntryRow,
+  type ExpenseKind,
   type ExpenseRow,
   type InviteCodeRow,
   type LicenseKeyRow,
@@ -159,6 +160,96 @@ const PUBLIC_API_ROUTES = new Set<string>([
 
 const MUTATING_METHODS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
 const IDEMPOTENCY_KEY_RE = /^[a-zA-Z0-9._:-]{8,128}$/;
+
+function normalizeExpense(exp: ExpenseRow, paidAt: string | null) {
+  const kind: ExpenseKind = exp.kind === 'one_time' ? 'one_time' : 'recurring';
+  return {
+    id: exp.id,
+    name: exp.name,
+    amount: exp.amount,
+    billingDay: exp.billing_day,
+    kind,
+    month: kind === 'one_time' ? (exp.month ?? null) : null,
+    expenseDate: kind === 'one_time' ? (exp.expense_date ?? null) : null,
+    paid: paidAt !== null,
+    paidAt
+  };
+}
+
+function resolveNewExpenseFields(
+  input: {
+    kind?: ExpenseKind;
+    billingDay?: number;
+    month?: string | null;
+    expenseDate?: string | null;
+  },
+  todayYmd: string
+): { kind: ExpenseKind; billingDay: number; month: string | null; expenseDate: string | null } {
+  const kind: ExpenseKind = input.kind === 'one_time' ? 'one_time' : 'recurring';
+  if (kind === 'one_time') {
+    if (input.expenseDate) {
+      const month = input.expenseDate.slice(0, 7);
+      const billingDay = clampBillingDay(Number(input.expenseDate.slice(8, 10)) || 1, month);
+      const safeDate = `${month}-${String(billingDay).padStart(2, '0')}`;
+      return { kind: 'one_time', billingDay, month, expenseDate: safeDate };
+    }
+    const month = input.month ?? todayYmd.slice(0, 7);
+    const fallbackDay = month === todayYmd.slice(0, 7) ? Number(todayYmd.slice(8, 10)) || 1 : 1;
+    const billingDay = clampBillingDay(input.billingDay ?? fallbackDay, month);
+    const expenseDate = `${month}-${String(billingDay).padStart(2, '0')}`;
+    return { kind: 'one_time', billingDay, month, expenseDate };
+  }
+  const billingDay = Math.min(31, Math.max(1, Math.floor(input.billingDay ?? 1)));
+  return { kind: 'recurring', billingDay, month: null, expenseDate: null };
+}
+
+function resolveUpdatedExpenseFields(
+  existing: ExpenseRow,
+  patch: {
+    kind?: ExpenseKind;
+    billingDay?: number;
+    month?: string | null;
+    expenseDate?: string | null;
+  },
+  todayYmd: string
+): { kind: ExpenseKind; billingDay: number; month: string | null; expenseDate: string | null } {
+  const currentKind: ExpenseKind = existing.kind === 'one_time' ? 'one_time' : 'recurring';
+  const nextKind: ExpenseKind = patch.kind ?? currentKind;
+
+  if (nextKind === 'one_time') {
+    if (patch.expenseDate) {
+      const month = patch.expenseDate.slice(0, 7);
+      const billingDay = clampBillingDay(Number(patch.expenseDate.slice(8, 10)) || 1, month);
+      const safeDate = `${month}-${String(billingDay).padStart(2, '0')}`;
+      return { kind: 'one_time', billingDay, month, expenseDate: safeDate };
+    }
+    if (patch.month) {
+      const month = patch.month;
+      const billingDay = clampBillingDay(patch.billingDay ?? existing.billing_day ?? 1, month);
+      const expenseDate = `${month}-${String(billingDay).padStart(2, '0')}`;
+      return { kind: 'one_time', billingDay, month, expenseDate };
+    }
+    if (currentKind === 'one_time' && existing.month) {
+      const month = existing.month;
+      const billingDay = clampBillingDay(patch.billingDay ?? existing.billing_day, month);
+      const expenseDate =
+        patch.billingDay !== undefined || !existing.expense_date
+          ? `${month}-${String(billingDay).padStart(2, '0')}`
+          : existing.expense_date;
+      return { kind: 'one_time', billingDay, month, expenseDate };
+    }
+    const month = todayYmd.slice(0, 7);
+    const billingDay = clampBillingDay(
+      patch.billingDay ?? (Number(todayYmd.slice(8, 10)) || 1),
+      month
+    );
+    const expenseDate = `${month}-${String(billingDay).padStart(2, '0')}`;
+    return { kind: 'one_time', billingDay, month, expenseDate };
+  }
+
+  const billingDay = Math.min(31, Math.max(1, Math.floor(patch.billingDay ?? existing.billing_day)));
+  return { kind: 'recurring', billingDay, month: null, expenseDate: null };
+}
 
 function readIdempotencyKey(c: Context): string | null {
   const raw = c.req.header('idempotency-key')?.trim();
@@ -705,18 +796,32 @@ function applyUndoSteps(db: DatabaseSync, userId: string, steps: UndoStep[]): vo
     } else if (step.kind === 'restore_expense') {
       const e = step.row;
       if (e.user_id !== userId) continue;
+      const kind: ExpenseKind = e.kind === 'one_time' ? 'one_time' : 'recurring';
       db.prepare(
         `
-        INSERT INTO expenses (id, user_id, name, amount, billing_day, active)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO expenses (id, user_id, name, amount, billing_day, kind, month, expense_date, active)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           name = excluded.name,
           amount = excluded.amount,
           billing_day = excluded.billing_day,
+          kind = excluded.kind,
+          month = excluded.month,
+          expense_date = excluded.expense_date,
           active = excluded.active
         WHERE expenses.user_id = excluded.user_id
         `
-      ).run(e.id, userId, e.name, e.amount, e.billing_day, e.active);
+      ).run(
+        e.id,
+        userId,
+        e.name,
+        e.amount,
+        e.billing_day,
+        kind,
+        e.month ?? null,
+        e.expense_date ?? null,
+        e.active
+      );
     } else if (step.kind === 'delete_expense_payment') {
       db.prepare(
         `
@@ -1376,7 +1481,10 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
           id: exp.id,
           name: exp.name,
           amount: exp.amount,
-          billingDay: exp.billing_day
+          billingDay: exp.billing_day,
+          kind: exp.kind === 'one_time' ? 'one_time' : 'recurring',
+          month: exp.kind === 'one_time' ? (exp.month ?? null) : null,
+          expenseDate: exp.kind === 'one_time' ? (exp.expense_date ?? null) : null
         })),
         expensePayments: expensePaymentRows.map((p) => ({
           id: p.id,
@@ -1443,14 +1551,15 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
     }
 
     for (const exp of expenseRows) {
+      const expKind = exp.kind === 'one_time' ? 'one_time' : 'recurring';
       lines.push(
         [
           'expense',
           formatCsvTextCell(exp.id),
+          formatCsvTextCell(expKind === 'one_time' ? (exp.expense_date ?? null) : null),
           '',
           '',
-          '',
-          'active',
+          formatCsvTextCell(expKind),
           formatCsvNumberCell(exp.amount),
           '',
           '',
@@ -1461,7 +1570,7 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
           formatCsvNumberCell(exp.billing_day),
           '',
           '',
-          ''
+          formatCsvTextCell(expKind === 'one_time' && exp.month ? `month: ${exp.month}` : null)
         ].join(',')
       );
     }
@@ -3782,9 +3891,31 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
             opError = `Достигнут лимит расходников (${quotas.expenses})`;
           } else {
             const roundedAmount = Math.round(op.payload.amount * 100) / 100;
+            const resolved = resolveNewExpenseFields(op.payload, getTodayYmd());
             db.prepare(
-              'INSERT INTO expenses (id, user_id, name, amount, billing_day, active) VALUES (?, ?, ?, ?, ?, 1)'
-            ).run(id, userId, op.payload.name, roundedAmount, op.payload.billingDay);
+              `
+              INSERT INTO expenses (id, user_id, name, amount, billing_day, kind, month, expense_date, active)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+              `
+            ).run(
+              id,
+              userId,
+              op.payload.name,
+              roundedAmount,
+              resolved.billingDay,
+              resolved.kind,
+              resolved.month,
+              resolved.expenseDate
+            );
+            let paid = false;
+            let paidAt: string | null = null;
+            if (resolved.kind === 'one_time' && resolved.month) {
+              paid = true;
+              paidAt = resolved.expenseDate ?? getTodayYmd();
+              db.prepare(
+                'INSERT OR IGNORE INTO expense_payments (id, expense_id, month, paid_at) VALUES (?, ?, ?, ?)'
+              ).run(crypto.randomUUID(), id, resolved.month, paidAt);
+            }
             const actionId = recordActionLog(
               db,
               userId,
@@ -3797,15 +3928,18 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
                 id,
                 name: op.payload.name,
                 amount: roundedAmount,
-                billingDay: op.payload.billingDay,
-                paid: false,
-                paidAt: null
+                billingDay: resolved.billingDay,
+                kind: resolved.kind,
+                month: resolved.month,
+                expenseDate: resolved.expenseDate,
+                paid,
+                paidAt
               },
               actionId
             };
           }
         } else if (op.kind === 'update_expense') {
-          const { expenseId, name, amount, billingDay } = op.payload;
+          const { expenseId, name, amount, kind, billingDay, month, expenseDate } = op.payload;
           const existing = db
             .prepare('SELECT * FROM expenses WHERE id = ? AND user_id = ? AND active = 1')
             .get(expenseId, userId) as unknown as ExpenseRow | undefined;
@@ -3816,23 +3950,90 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
             const nextName = name ?? existing.name;
             const nextAmount =
               amount !== undefined ? Math.round(amount * 100) / 100 : existing.amount;
-            const nextDay = billingDay ?? existing.billing_day;
+            const todayNow = getTodayYmd();
+            const resolved = resolveUpdatedExpenseFields(
+              existing,
+              { kind, billingDay, month, expenseDate },
+              todayNow
+            );
             db.prepare(
-              'UPDATE expenses SET name = ?, amount = ?, billing_day = ? WHERE id = ? AND user_id = ?'
-            ).run(nextName, nextAmount, nextDay, existing.id, userId);
+              `
+              UPDATE expenses
+              SET name = ?, amount = ?, billing_day = ?, kind = ?, month = ?, expense_date = ?
+              WHERE id = ? AND user_id = ?
+              `
+            ).run(
+              nextName,
+              nextAmount,
+              resolved.billingDay,
+              resolved.kind,
+              resolved.month,
+              resolved.expenseDate,
+              existing.id,
+              userId
+            );
+            const undoSteps: UndoStep[] = [{ kind: 'restore_expense', row: existing }];
+            if (resolved.kind === 'one_time' && resolved.month) {
+              const oldMonth = existing.kind === 'one_time' ? existing.month : null;
+              if (oldMonth && oldMonth !== resolved.month) {
+                const oldPay = db
+                  .prepare('SELECT id, paid_at FROM expense_payments WHERE expense_id = ? AND month = ?')
+                  .get(existing.id, oldMonth) as { id: string; paid_at: string } | undefined;
+                if (oldPay) {
+                  db.prepare('DELETE FROM expense_payments WHERE id = ?').run(oldPay.id);
+                  undoSteps.push({
+                    kind: 'restore_expense_payment',
+                    id: oldPay.id,
+                    expenseId: existing.id,
+                    month: oldMonth,
+                    paidAt: oldPay.paid_at
+                  });
+                  const existingNewPay = db
+                    .prepare('SELECT id FROM expense_payments WHERE expense_id = ? AND month = ?')
+                    .get(existing.id, resolved.month) as { id: string } | undefined;
+                  if (!existingNewPay) {
+                    db.prepare(
+                      'INSERT INTO expense_payments (id, expense_id, month, paid_at) VALUES (?, ?, ?, ?)'
+                    ).run(crypto.randomUUID(), existing.id, resolved.month, resolved.expenseDate ?? todayNow);
+                    undoSteps.push({
+                      kind: 'delete_expense_payment',
+                      expenseId: existing.id,
+                      month: resolved.month
+                    });
+                  }
+                }
+              } else if (existing.kind !== 'one_time') {
+                const existingPay = db
+                  .prepare('SELECT id FROM expense_payments WHERE expense_id = ? AND month = ?')
+                  .get(existing.id, resolved.month) as { id: string } | undefined;
+                if (!existingPay) {
+                  db.prepare(
+                    'INSERT INTO expense_payments (id, expense_id, month, paid_at) VALUES (?, ?, ?, ?)'
+                  ).run(crypto.randomUUID(), existing.id, resolved.month, resolved.expenseDate ?? todayNow);
+                  undoSteps.push({
+                    kind: 'delete_expense_payment',
+                    expenseId: existing.id,
+                    month: resolved.month
+                  });
+                }
+              }
+            }
             const actionId = recordActionLog(
               db,
               userId,
               'update_expense',
               `Обновлен расходник ${nextName}`,
-              [{ kind: 'restore_expense', row: existing }]
+              undoSteps
             );
             opResult = {
               expense: {
                 id: existing.id,
                 name: nextName,
                 amount: nextAmount,
-                billingDay: nextDay
+                billingDay: resolved.billingDay,
+                kind: resolved.kind,
+                month: resolved.month,
+                expenseDate: resolved.expenseDate
               },
               actionId
             };
@@ -3930,10 +4131,11 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
         `
         SELECT * FROM expenses
         WHERE user_id = ? AND active = 1
+          AND (kind = 'recurring' OR (kind = 'one_time' AND month = ?))
         ORDER BY billing_day ASC, amount DESC
         `
       )
-      .all(userId) as unknown as ExpenseRow[];
+      .all(userId, month) as unknown as ExpenseRow[];
 
     const paidRows = db
       .prepare(
@@ -3957,25 +4159,18 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
     const receivedTotal = receivedEntries.reduce((acc, item) => acc + item.amount, 0);
     const pendingTotal = pendingEntries.reduce((acc, item) => acc + item.remainingAmount, 0);
 
-    const expenses = expenseRows.map((exp) => {
-      const paidAt = paidMap.get(exp.id) ?? null;
-      return {
-        id: exp.id,
-        name: exp.name,
-        amount: exp.amount,
-        billingDay: exp.billing_day,
-        paid: paidAt !== null,
-        paidAt
-      };
-    });
+    const expenses = expenseRows.map((exp) => normalizeExpense(exp, paidMap.get(exp.id) ?? null));
 
     const expensesTotal = expenses.reduce((acc, item) => acc + item.amount, 0);
     const expensesPaidTotal = expenses.reduce((acc, item) => acc + (item.paid ? item.amount : 0), 0);
 
     const isCurrentMonth = month === currentMonth;
     const referenceDay = isCurrentMonth ? Number(today.slice(8, 10)) : 1;
+    const unpaidRecurring = expenses.filter((e) => !e.paid && e.kind === 'recurring');
     const unpaidExpenses = expenses.filter((e) => !e.paid);
     const nextExpense =
+      unpaidRecurring.find((e) => clampBillingDay(e.billingDay, month) >= referenceDay) ??
+      unpaidRecurring[0] ??
       unpaidExpenses.find((e) => clampBillingDay(e.billingDay, month) >= referenceDay) ??
       unpaidExpenses[0] ??
       expenses[0] ??
@@ -4776,10 +4971,11 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
         `
         SELECT * FROM expenses
         WHERE user_id = ? AND active = 1
+          AND (kind = 'recurring' OR (kind = 'one_time' AND month = ?))
         ORDER BY billing_day ASC, amount DESC
         `
       )
-      .all(userId) as unknown as ExpenseRow[];
+      .all(userId, month) as unknown as ExpenseRow[];
 
     const paidRows = db
       .prepare(
@@ -4795,14 +4991,7 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
 
     return c.json({
       month,
-      expenses: rows.map((exp) => ({
-        id: exp.id,
-        name: exp.name,
-        amount: exp.amount,
-        billingDay: exp.billing_day,
-        paid: paidMap.has(exp.id),
-        paidAt: paidMap.get(exp.id) ?? null
-      }))
+      expenses: rows.map((exp) => normalizeExpense(exp, paidMap.get(exp.id) ?? null))
     });
   });
 
@@ -4835,9 +5024,11 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
       return c.json({ error: 'Validation failed', details: parsed.error.flatten().fieldErrors }, 400);
     }
 
-    const { name, amount, billingDay } = parsed.data;
+    const { name, amount } = parsed.data;
     const id = parsed.data.id ?? crypto.randomUUID();
     const roundedAmount = Math.round(amount * 100) / 100;
+    const todayNow = getTodayYmd();
+    const resolved = resolveNewExpenseFields(parsed.data, todayNow);
 
     let responsePayload: Record<string, unknown> | null = null;
     let replayedResponse: unknown | null = null;
@@ -4863,10 +5054,29 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
         } else {
           db.prepare(
             `
-            INSERT INTO expenses (id, user_id, name, amount, billing_day, active)
-            VALUES (?, ?, ?, ?, ?, 1)
+            INSERT INTO expenses (id, user_id, name, amount, billing_day, kind, month, expense_date, active)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
             `
-          ).run(id, userId, name, roundedAmount, billingDay);
+          ).run(
+            id,
+            userId,
+            name,
+            roundedAmount,
+            resolved.billingDay,
+            resolved.kind,
+            resolved.month,
+            resolved.expenseDate
+          );
+
+          let paid = false;
+          let paidAt: string | null = null;
+          if (resolved.kind === 'one_time' && resolved.month) {
+            paid = true;
+            paidAt = resolved.expenseDate ?? todayNow;
+            db.prepare(
+              'INSERT OR IGNORE INTO expense_payments (id, expense_id, month, paid_at) VALUES (?, ?, ?, ?)'
+            ).run(crypto.randomUUID(), id, resolved.month, paidAt);
+          }
 
           const actionId = recordActionLog(
             db,
@@ -4880,9 +5090,12 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
               id,
               name,
               amount: roundedAmount,
-              billingDay,
-              paid: false,
-              paidAt: null
+              billingDay: resolved.billingDay,
+              kind: resolved.kind,
+              month: resolved.month,
+              expenseDate: resolved.expenseDate,
+              paid,
+              paidAt
             },
             actionId
           };
@@ -4938,7 +5151,8 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
     const nextName = parsed.data.name ?? existing.name;
     const nextAmount =
       parsed.data.amount !== undefined ? Math.round(parsed.data.amount * 100) / 100 : existing.amount;
-    const nextDay = parsed.data.billingDay ?? existing.billing_day;
+    const todayNow = getTodayYmd();
+    const resolved = resolveUpdatedExpenseFields(existing, parsed.data, todayNow);
 
     let actionId = '';
     db.exec('BEGIN');
@@ -4946,14 +5160,68 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
       db.prepare(
         `
         UPDATE expenses
-        SET name = ?, amount = ?, billing_day = ?
+        SET name = ?, amount = ?, billing_day = ?, kind = ?, month = ?, expense_date = ?
         WHERE id = ? AND user_id = ?
         `
-      ).run(nextName, nextAmount, nextDay, id, userId);
+      ).run(
+        nextName,
+        nextAmount,
+        resolved.billingDay,
+        resolved.kind,
+        resolved.month,
+        resolved.expenseDate,
+        id,
+        userId
+      );
 
-      actionId = recordActionLog(db, userId, 'update_expense', `Обновлен расходник ${nextName}`, [
-        { kind: 'restore_expense', row: existing }
-      ]);
+      const undoSteps: UndoStep[] = [{ kind: 'restore_expense', row: existing }];
+      if (resolved.kind === 'one_time' && resolved.month) {
+        const oldMonth = existing.kind === 'one_time' ? existing.month : null;
+        if (oldMonth && oldMonth !== resolved.month) {
+          const oldPay = db
+            .prepare('SELECT id, paid_at FROM expense_payments WHERE expense_id = ? AND month = ?')
+            .get(id, oldMonth) as { id: string; paid_at: string } | undefined;
+          if (oldPay) {
+            db.prepare('DELETE FROM expense_payments WHERE id = ?').run(oldPay.id);
+            undoSteps.push({
+              kind: 'restore_expense_payment',
+              id: oldPay.id,
+              expenseId: id,
+              month: oldMonth,
+              paidAt: oldPay.paid_at
+            });
+            const existingNewPay = db
+              .prepare('SELECT id FROM expense_payments WHERE expense_id = ? AND month = ?')
+              .get(id, resolved.month) as { id: string } | undefined;
+            if (!existingNewPay) {
+              db.prepare(
+                'INSERT INTO expense_payments (id, expense_id, month, paid_at) VALUES (?, ?, ?, ?)'
+              ).run(crypto.randomUUID(), id, resolved.month, resolved.expenseDate ?? todayNow);
+              undoSteps.push({
+                kind: 'delete_expense_payment',
+                expenseId: id,
+                month: resolved.month
+              });
+            }
+          }
+        } else if (existing.kind !== 'one_time') {
+          const existingPay = db
+            .prepare('SELECT id FROM expense_payments WHERE expense_id = ? AND month = ?')
+            .get(id, resolved.month) as { id: string } | undefined;
+          if (!existingPay) {
+            db.prepare(
+              'INSERT INTO expense_payments (id, expense_id, month, paid_at) VALUES (?, ?, ?, ?)'
+            ).run(crypto.randomUUID(), id, resolved.month, resolved.expenseDate ?? todayNow);
+            undoSteps.push({
+              kind: 'delete_expense_payment',
+              expenseId: id,
+              month: resolved.month
+            });
+          }
+        }
+      }
+
+      actionId = recordActionLog(db, userId, 'update_expense', `Обновлен расходник ${nextName}`, undoSteps);
       db.exec('COMMIT');
     } catch (err) {
       db.exec('ROLLBACK');
@@ -4965,7 +5233,10 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
         id,
         name: nextName,
         amount: nextAmount,
-        billingDay: nextDay
+        billingDay: resolved.billingDay,
+        kind: resolved.kind,
+        month: resolved.month,
+        expenseDate: resolved.expenseDate
       },
       actionId
     });
@@ -5169,8 +5440,14 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Hon
       .prepare("SELECT * FROM entries WHERE user_id = ? AND status = 'pending' ORDER BY created_at ASC")
       .all(userId) as unknown as EntryRow[];
     const expenses = db
-      .prepare('SELECT * FROM expenses WHERE user_id = ? AND active = 1')
-      .all(userId) as unknown as ExpenseRow[];
+      .prepare(
+        `
+        SELECT * FROM expenses
+        WHERE user_id = ? AND active = 1
+          AND (kind = 'recurring' OR (kind = 'one_time' AND month = ?))
+        `
+      )
+      .all(userId, month) as unknown as ExpenseRow[];
     const senderRules = db
       .prepare('SELECT * FROM sender_rules WHERE user_id = ?')
       .all(userId) as unknown as SenderRuleRow[];

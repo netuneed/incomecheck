@@ -5,8 +5,8 @@
 ## 1. Архитектура и потоки данных
 
 - **Frontend (`src/`)**: React 19 + Vite + TypeScript + Vaul (нижние шторки) + Motion + `lucide-react` + `NumberFlow`.
-  - Единый корень состояния: `src/App.tsx`. Управляет сессией, выбранным месяцем, `todayYmd` (автообновляется в полночь), `closeSheetsSignal` (единый диспетчер закрытия шторок), темой (`aura` / `white` / `swiss`), палитрой Aura (`multi` / `classic` / `mono`), моно-акцентом (`rose` / `green` / `cobalt` / `peach`), формой углов (`squircle` / `round`), языком (`auto` / `ru` / `en` / `ru-en`), валютой (`RUB` / `USD` / `EUR` / `KZT` / `UAH` / `GBP`), новой шторкой `WaitingSheet`, офлайн-кэшем и единой нижней кнопкой CTA (`unifiedPrimaryCta`).
-  - Стили и токены: `src/styles/app.css` (единый CSS-файл с токенами для `Aura Dark` (`Aura Multi` / `Aura Classic` / `Mono` 4 оттенка), `Светлая (White)` (пастельные круговые Veri-карточки + `Mono`) и `Warm Swiss Dark`, направленным глянцем `--glow-rim-card` / `--glow-rim-cta`, нативным `@supports (corner-shape: squircle)` с `superellipse(1.6)`, матовым стеклом вторичных CTA и плотной непрозрачной зеленой кнопкой CTA).
+  - Единый корень состояния: `src/App.tsx`. Управляет сессией, выбранным месяцем, `todayYmd` (автообновляется в полночь), `closeSheetsSignal` (единый диспетчер закрытия шторок), темой (`aura` / `white` / `swiss`), палитрой Aura (`multi` / `classic` / `mono`), моно-акцентом (`rose` / `green` / `cobalt` / `peach`), формой углов (`squircle` / `round`), языком (`auto` / `ru` / `en` / `ru-en`), валютой (`RUB` / `USD` / `EUR` / `KZT` / `UAH` / `GBP`), шторкой `WaitingSheet`, OLED-шторкой обновлений `UpdateSheet` (только `!IS_PLAY_FLAVOR`), офлайн-кэшем и единой нижней кнопкой CTA (`unifiedPrimaryCta`).
+  - Стили и токены: `src/styles/app.css` (единый CSS-файл с токенами для `Aura Dark` (`Aura Multi` с бледным приглушенным оранжево-индиго `WAITING` / `Aura Classic` / `Mono` 4 оттенка), `Светлая (White)` (воздушный пастельно-шалфейный зеленый + мятная кнопка `"Пришло"` + угольно-сливовые волны `Waves`) и `Warm Swiss Dark`, направленным глянцевым кантом `--glow-rim-card` / `--glow-rim-cta` поверх `--glow-cta`, нативным `@supports (corner-shape: squircle)` с `superellipse(1.6)`, матовым стеклом вторичных CTA и плотной непрозрачной зеленой кнопкой CTA).
   - Локализация: `src/i18n/dictionary.ts` (`ru` / `en` / `ru-en`, никаких хардкод-строк в компонентах; `auto` разрешается через `src/lib/preferences.ts`).
   - Офлайн-слой: `src/lib/offlineStore.ts` (кэш дашборда и клиентов в `localStorage` / IndexedDB + очередь `outbox` с идемпотентным `clientOpId`).
   - Нативный мост Android/Capacitor: `src/lib/nativeBridge.ts` (виброотдача по умолчанию `'strong'`, контакты, `FileExportPlugin`, локальные уведомления с валютой, автоадаптация `StatusBar` для светлой/темной тем).
@@ -14,10 +14,10 @@
 - **Backend (`server/`)**: Hono + `node:sqlite` (`WAL`) + Zod.
   - Точка входа: `server/index.ts` (HTTP-сервер, Telegram polling/webhook relay, корректный graceful shutdown по `SIGTERM`/`SIGINT` за `< 2s`).
   - Роуты: `server/app.ts` (авторизация, дашборд, операции, расходники, клиенты с `tags[]`, синк, экспорт JSON/CSV, уведомления, правовые страницы `/privacy`, `/delete-account`, админ-метрики).
-  - БД и миграции: `server/db.ts` (схема таблиц + аддитивные миграции `runAdditiveMigrations`, в том числе `clients.tags_json`).
+  - БД и миграции: `server/db.ts` (схема таблиц + аддитивные миграции `runAdditiveMigrations`, в том числе `clients.tags_json` и поля разовых расходов `expenses.kind`, `expenses.month`, `expenses.expense_date` + индекс `idx_expenses_user_kind_month`).
   - Валидация: `server/validation.ts` (Zod-схемы).
   - Санитайзер контактов и дат: `server/contacts.ts`.
-- **Android (`android/`)**: Capacitor wrapper (`direct` APK с проверкой обновлений + чистый `play` AAB без self-update, `REQUEST_INSTALL_PACKAGES` и `READ_CONTACTS`). Нативный экспорт файлов через `FileExportPlugin.java` + `FileProvider`.
+- **Android (`android/`)**: Capacitor wrapper (`direct` APK с фоновым `WorkManager` `UpdateCheckWorker` раз в 8 часов и `UpdateScheduler` строго в `android/app/src/direct/` + чистый `play` AAB с пустой заглушкой `android/app/src/play/java/ru/incomecheck/app/UpdateScheduler.java`, без `work-runtime`, self-update, `REQUEST_INSTALL_PACKAGES` и `READ_CONTACTS`). Нативный экспорт файлов через `FileExportPlugin.java` + `FileProvider`.
 
 ## 2. Шкала `z-index` (CSS-токены в `src/styles/app.css`)
 
@@ -29,7 +29,7 @@
 | `--z-vaul-content` | `70` | Основные Vaul-шторки (`+ Income`, `Оплата`, `Расходники`, `Ожидается оплата` / `WaitingSheet`, `Календарь`, `Настройки`, `Клиенты`) |
 | `--z-cta-dock` | `80` | Единая фиксированная кнопка CTA (`BottomDock`) |
 | `--z-bottom-nav` | `85` | Постоянные 5 голых иконок нижней навигации |
-| `--z-top-modal-overlay` | `90` | Подложка верхних подтверждений (`ContactDisclaimer`, `DeleteAccount`, `TelegramBotAuth`) |
+| `--z-top-modal-overlay` | `90` | Подложка верхних подтверждений (`ContactDisclaimer`, `DeleteAccount`, `TelegramBotAuth`, `UpdateSheet`) |
 | `--z-top-modal-content` | `95` | Контент верхних подтверждений |
 | `--z-date-picker` | `110` | Кастомный `OledDatePicker` (поверх любой шторки) |
 | `--z-toast` | `120` | `TopToast` (всегда самый верхний слой) |
@@ -53,7 +53,7 @@
 - **Всегда зеленые шторки денег (`v0.9.7`)**: `+ Income` (`QuickAddSheet`) и `Оплата` (`PartialPaySheet`) всегда используют богатый круговой зеленый Veri-градиент независимо от переключателя `В ожидании <-> Получено`.
 - **Умная бегущая строка `PartialPaySheet` (`v0.9.7`)**: однострочная шапка `[Имя + 12px Pencil] | [Дата] | [Trash2] | [X]`, равный фон и `100%` непрозрачность у `Trash2` и `X`; `@property --marquee-left-fade` держит левый край на 100% четким на старте/паузе и плавно включает левое затухание только во время сдвига влево.
 - **Плавное раскрытие `"Еще детали"` (`v0.9.7`)**: `.css-grid-collapse-inner` использует flex-колонку без схлопывающихся margin и без `onTransitionEnd -> scrollIntoView`.
-- **Офлайн и серверная формула дашборда (`PB-03`, `PB-11`)**: `server/app.ts` и `src/lib/offlineStore.ts` (`recomputeDashboardTotals`) должны одинаково считать `clampBillingDay`, `nextExpense` (в другом месяце от 1-го числа) и `monthsWithEntries` (строго `status = 'received'`).
+- **Офлайн и серверная формула дашборда (`PB-03`, `PB-11`, `v0.9.8`)**: `server/app.ts` и `src/lib/offlineStore.ts` (`recomputeDashboardTotals`) должны одинаково считать `clampBillingDay`, разовые (`kind === 'one_time'` строго за выбранный `month`, авто-оплата, исключение из напоминаний `localReminders.ts`) и ежемесячные расходы, `nextExpense` (в другом месяце от 1-го числа) и `monthsWithEntries` (строго `status = 'received'`).
 - **Темы (`PB-08`)**: в `Warm Swiss Dark` и `White` запрещены хардкод-цвета Aura. Все свечения, волны `HeroAura`, спарки (`ClickSpark`) и градиенты идут только через CSS-переменные `:root` / `[data-theme='aura'|'white'|'swiss']` / `[data-aura-palette='multi'|'classic'|'mono']` / `[data-mono-accent='rose'|'green'|'cobalt'|'peach']`.
 - **Инвариант UI-тестов (`v070-notifications-version.test.ts`)**: в `src/components/*.tsx` запрещены `<select>` и Unicode-иконки (`×`, `✓`, `→`, `•`, `★` и др.), а каждая `<form>` обязана иметь `noValidate`.
 - **Неубиваемость рабочей БД**: локальная `data/incomecheck.db` и серверная БД неприкосновенны. Тесты, Playwright и проверки используют только временную копию через `INCOMECHECK_DB_PATH`.

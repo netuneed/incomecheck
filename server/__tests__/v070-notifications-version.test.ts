@@ -40,8 +40,8 @@ test('v0.7.0 unified version, notification preferences API, validation & multi-u
     fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8')
   ) as { version: string };
 
-  await t.test('/api/health version matches package.json (0.9.7)', async () => {
-    assert.equal(pkg.version, '0.9.7');
+  await t.test('/api/health version matches package.json (0.9.8)', async () => {
+    assert.equal(pkg.version, '0.9.8');
     const healthRes = await app.request('/api/health');
     assert.equal(healthRes.status, 200);
     const body = (await healthRes.json()) as { ok: boolean; version: string };

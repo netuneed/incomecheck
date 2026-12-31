@@ -177,12 +177,17 @@ export interface EntryRow {
   expected_at: string | null;
 }
 
+export type ExpenseKind = 'recurring' | 'one_time';
+
 export interface ExpenseRow {
   id: string;
   user_id: string;
   name: string;
   amount: number;
   billing_day: number;
+  kind: ExpenseKind;
+  month: string | null;
+  expense_date: string | null;
   active: number;
 }
 
@@ -281,6 +286,20 @@ function runAdditiveMigrations(db: DatabaseSync): void {
   if (!hasColumn(db, 'clients', 'tags_json')) {
     db.exec("ALTER TABLE clients ADD COLUMN tags_json TEXT NOT NULL DEFAULT '[]';");
   }
+
+  // v0.9.8: one-time expenses (kind, month, expense_date)
+  if (!hasColumn(db, 'expenses', 'kind')) {
+    db.exec(
+      "ALTER TABLE expenses ADD COLUMN kind TEXT NOT NULL DEFAULT 'recurring' CHECK (kind IN ('recurring', 'one_time'));"
+    );
+  }
+  if (!hasColumn(db, 'expenses', 'month')) {
+    db.exec('ALTER TABLE expenses ADD COLUMN month TEXT;');
+  }
+  if (!hasColumn(db, 'expenses', 'expense_date')) {
+    db.exec('ALTER TABLE expenses ADD COLUMN expense_date TEXT;');
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_expenses_user_kind_month ON expenses (user_id, kind, month);');
 }
 
 export function createDatabase(dbFilePath?: string, options: CreateDatabaseOptions = {}): DatabaseSync {
@@ -502,6 +521,9 @@ export function createDatabase(dbFilePath?: string, options: CreateDatabaseOptio
       name TEXT NOT NULL,
       amount REAL NOT NULL CHECK (amount > 0),
       billing_day INTEGER NOT NULL CHECK (billing_day >= 1 AND billing_day <= 31),
+      kind TEXT NOT NULL DEFAULT 'recurring' CHECK (kind IN ('recurring', 'one_time')),
+      month TEXT,
+      expense_date TEXT,
       active INTEGER NOT NULL DEFAULT 1
     );
 

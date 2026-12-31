@@ -205,11 +205,16 @@ export interface EntryItem {
   isDue: boolean;
 }
 
+export type ExpenseKind = 'recurring' | 'one_time';
+
 export interface ExpenseItem {
   id: string;
   name: string;
   amount: number;
   billingDay: number;
+  kind: ExpenseKind;
+  month: string | null;
+  expenseDate: string | null;
   paid: boolean;
   paidAt: string | null;
 }
@@ -264,13 +269,19 @@ export interface CreateExpenseInput {
   id?: string;
   name: string;
   amount: number;
-  billingDay: number;
+  kind?: ExpenseKind;
+  billingDay?: number;
+  month?: string | null;
+  expenseDate?: string | null;
 }
 
 export interface UpdateExpenseInput {
   name?: string;
   amount?: number;
+  kind?: ExpenseKind;
   billingDay?: number;
+  month?: string | null;
+  expenseDate?: string | null;
 }
 
 export type OfflineOp =
